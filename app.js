@@ -26,7 +26,7 @@ function imagesFor(role) { return IMAGES_BY_ROLE[role] || IMAGES_BY_ROLE.teacher
 function imageLabel(slot) {
   return slot === 'stamp' ? 'ختم المدرسة' : 'التوقيع';
 }
-var S = { token: null, me: null, view: null, inFile: false, targetId: null, file: null, profile: null, users: [], sig: null, cache: { img: {}, ev: {}, pdf: {} } };
+var S = { token: null, me: null, view: null, inFile: false, targetId: null, file: null, profile: null, users: [], sig: null, fileCache: {}, pending: {}, cache: { img: {}, ev: {}, pdf: {}, evurl: {} } };
 
 /* ---------- أدوات ---------- */
 
@@ -101,7 +101,7 @@ function handleErr(err) {
   }
   toast(msg, 'err');
   var m = main();
-  if (m && m.innerHTML.indexOf('جارٍ التحميل') !== -1) {
+  if (m && m.querySelector('[aria-busy="true"]')) {
     m.innerHTML = '<div class="error-box">' + esc(msg) + '</div>' +
       '<p><button class="btn small" type="button" data-act="tab" data-view="' + esc(S.view || 'elements') + '">إعادة المحاولة</button></p>';
   }
@@ -249,7 +249,9 @@ function renderRegister() {
 }
 
 function enter() {
-  S.cache = { img: {}, ev: {}, pdf: {} };
+  S.cache = { img: {}, ev: {}, pdf: {}, evurl: {} };
+  S.fileCache = {};
+  S.pending = {};
   shell();
   S.targetId = S.me.id;
   S.unread = 0;
@@ -309,7 +311,7 @@ function go(view, id) {
   S.archiveId = view === 'preview' ? (S.pendingArchive || null) : null;
   S.pendingArchive = null;
   S.view = view;
-  if (main()) main().innerHTML = '<div class="notice" aria-live="polite">جارٍ التحميل…</div>';
+  if (main()) main().innerHTML = skeleton(view);
   if (view === 'teachers') { S.inFile = false; renderNav(); return loadTeachers(); }
   if (view === 'accounts') { S.inFile = false; renderNav(); return loadAccounts(); }
   if (view === 'myfile') { S.inFile = false; S.targetId = S.me.id; renderNav(); return loadProfileView(); }
@@ -331,17 +333,61 @@ function go(view, id) {
 
 /* ---------- عناصر الأداء ---------- */
 
+/** هيكل تحميل بنفس تخطيط الصفحة، يظهر فورًا بدل نص «جارٍ التحميل». */
+function skeleton(view) {
+  var cards = '';
+  for (var i = 0; i < (view === 'elements' ? 11 : 4); i++) cards += '<div class="skel skel-card"></div>';
+  return '<div class="skel-wrap" aria-busy="true"><span class="sr-only">جارٍ التحميل</span>' +
+    '<div class="skel skel-title"></div><div class="skel skel-line"></div>' +
+    '<div class="skel-grid">' + cards + '</div></div>';
+}
+
+/** يطابق sbSummary في api.js: الجاهزية موزونة (شاهد نصف، شاهدان كاملًا)، والتقدير الذاتي من ٥ موزونًا. */
+function recomputeSummary(f) {
+  var counts = [], ready = 0, self = 0, total = 0;
+  f.elements.forEach(function (el) {
+    var c = el.evidence.length;
+    counts.push(c);
+    total += c;
+    ready += el.weight * Math.min(c, 2) / 2;
+    self += el.weight * (el.rating || 0) / 5;
+  });
+  f.summary = { counts: counts, readiness: Math.round(ready), evidenceTotal: total, selfScore: Math.round(self) };
+}
+
+function saveLocal() {
+  if (S.file && S.targetId) S.fileCache[S.targetId] = S.file;
+}
+
+/** يجلب الملف من الخادم ويحفظه، ويعرضه إن كان المستخدم ما زال في صفحة العناصر. */
+function refreshFile(showErrors) {
+  var target = S.targetId;
+  return call('getFile', [S.token, target]).then(function (f) {
+    S.fileCache[target] = f;
+    if (S.view === 'elements' && S.inFile && S.targetId === target) {
+      S.file = f;
+      renderElements();
+    }
+  }).catch(function (err) { if (showErrors) handleErr(err); });
+}
+
+/** يعرض الملف المحفوظ فورًا، ثم يحدّثه من الخادم في الخلفية. */
 function loadElements() {
   if (S.prefetch && S.targetId === S.me.id) {
     S.file = S.prefetch;
     S.prefetch = null;
+    saveLocal();
     renderElements();
     return Promise.resolve();
   }
-  return call('getFile', [S.token, S.targetId]).then(function (f) {
-    S.file = f;
+  var cachedFile = S.fileCache[S.targetId];
+  if (cachedFile) {
+    S.file = cachedFile;
     renderElements();
-  }).catch(handleErr);
+    refreshFile(false);
+    return Promise.resolve();
+  }
+  return refreshFile(true);
 }
 
 function renderElements() {
@@ -368,16 +414,17 @@ function renderElementCard(el, count) {
 }
 
 /** يحدّث الملف ويعيد فتح صفحة العنصر في موضعها، فلا يخرج المستخدم منها بعد الإضافة أو الحذف أو الحفظ. */
+/** يعيد حساب الملخص ويعرض الصفحة وصفحة العنصر محليا، مع الحفاظ على موضع التمرير. الاستدعاءات تحدّث الحالة أولا. */
 function refreshElement(no) {
   var sheet = document.querySelector('#modal .sheet');
   var top = sheet ? sheet.scrollTop : 0;
-  return call('getFile', [S.token, S.targetId]).then(function (f) {
-    S.file = f;
-    renderElements();
-    openElement(no);
-    var again = document.querySelector('#modal .sheet');
-    if (again) again.scrollTop = top;
-  });
+  recomputeSummary(S.file);
+  saveLocal();
+  renderElements();
+  openElement(no);
+  var again = document.querySelector('#modal .sheet');
+  if (again) again.scrollTop = top;
+  return Promise.resolve();
 }
 
 function hijriDate(iso) {
@@ -460,8 +507,8 @@ function openElement(no) {
 function loadEvidenceThumbs() {
   document.querySelectorAll('#modal [data-ev-thumb]').forEach(function (img) {
     var id = img.dataset.evThumb;
-    cached('ev', id, 'getEvidenceFile', [S.token, id]).then(function (fx) {
-      if (fx && /^image\//.test(fx.mime)) img.src = 'data:' + fx.mime + ';base64,' + fx.base64;
+    cached('evurl', id, 'getEvidenceUrl', [S.token, id]).then(function (fx) {
+      if (fx && /^image\//.test(fx.mime)) img.src = fx.url;
     }).catch(function () {});
   });
 }
@@ -480,6 +527,7 @@ function readRatingAndSave(no, value) {
   var cur = S.file.elements[no - 1].rating;
   var next = cur === value ? 0 : value;
   return call('setRating', [S.token, no, next]).then(function () {
+    S.file.elements[no - 1].rating = next;
     return refreshElement(no);
   }).catch(handleErr);
 }
@@ -503,9 +551,11 @@ function upload(form) {
     btn.textContent = 'جارٍ الرفع…';
     var desc = String(form.querySelector('[name="description"]').value || '').trim();
     return call('uploadEvidence', [S.token, Number(form.dataset.element), title, name, im.mime, im.base64, desc]);
-  }).then(function () {
+  }).then(function (rec) {
+    var no = Number(form.dataset.element);
+    S.file.elements[no - 1].evidence.push(rec);
     toast(squeeze ? 'ضُغطت الصورة ورُفع الشاهد.' : 'تمت إضافة الشاهد.');
-    return refreshElement(Number(form.dataset.element));
+    return refreshElement(no);
   }).catch(function (err) {
     btn.disabled = false;
     btn.textContent = 'إضافة الشاهد';
@@ -556,6 +606,7 @@ function deleteEvidence(id) {
     return call('deleteEvidence', [S.token, id]).then(function () {
       toast('تم حذف الشاهد.');
       delete S.cache.ev[id];
+      S.file.elements.forEach(function (el) { el.evidence = el.evidence.filter(function (x) { return x.id !== id; }); });
       return refreshElement(no);
     }).catch(handleErr);
   }, true, function () { openElement(no); });
@@ -598,6 +649,9 @@ function selectFieldHTML(f, value, dis) {
 }
 
 function loadProfileView() {
+  // توقيع صاحب الملف يُطلب مع البيانات مباشرة. لغير المعلم تُطلب الصور الأخرى أيضًا، فتصل جاهزة عند الرسم.
+  var warm = S.me.role === 'teacher' ? ['ownerSig'] : ['ownerSig', 'principalSig', 'stamp'];
+  warm.forEach(function (k) { cached('img', S.targetId + ':' + k, 'getProfileImage', [S.token, S.targetId, k]).catch(function () {}); });
   return Promise.all([
     call('getProfile', [S.token, S.targetId]),
     call('schoolNames').catch(function () { return []; }),
@@ -864,6 +918,7 @@ function clearLink(no) {
   askConfirm('حذف رابط مجلد الشواهد لهذا العنصر؟', 'حذف الرابط', function () {
     return call('setElementLink', [S.token, no, '']).then(function () {
       toast('تم حذف الرابط.');
+      S.file.elements[no - 1].link = '';
       return refreshElement(no);
     }).catch(handleErr);
   }, true, function () { openElement(no); });
@@ -896,13 +951,22 @@ function loadThumbs() {
 
 /* ---------- تحميل مع ذاكرة مؤقتة للجلسة ---------- */
 
+/** يحفظ النتيجة، ويشارك الطلب الجاري إن طُلب المفتاح نفسه مرة أخرى (فلا يتكرر الطلب). */
 function cached(store, key, fn, args) {
   var c = S.cache[store];
   if (c[key]) return Promise.resolve(c[key]);
-  return call(fn, args).then(function (v) {
+  var pk = store + ':' + key;
+  if (S.pending[pk]) return S.pending[pk];
+  var p = call(fn, args).then(function (v) {
     if (v) c[key] = v;
+    delete S.pending[pk];
     return v;
+  }, function (err) {
+    delete S.pending[pk];
+    throw err;
   });
+  S.pending[pk] = p;
+  return p;
 }
 
 /* ---------- عرض صفحات PDF كصور (pdf.js) ---------- */
@@ -984,11 +1048,13 @@ function loadPreview() {
       });
     });
     var jobs = evs.map(function (x) {
+      // الصور تُعرض بروابط مؤقتة مباشرة، وملفات PDF تُنزَّل لتحويلها إلى صور صفحات.
+      if (/^image\//.test(x.mime)) {
+        return cached('evurl', x.id, 'getEvidenceUrl', [S.token, x.id]).then(function (u) {
+          if (u) imgs['ev:' + x.id] = u.url;
+        });
+      }
       return cached('ev', x.id, 'getEvidenceFile', [S.token, x.id]).then(function (f) {
-        if (/^image\//.test(f.mime)) {
-          imgs['ev:' + x.id] = 'data:' + f.mime + ';base64,' + f.base64;
-          return;
-        }
         return pdfPages(x.id, f.base64).then(function (pdf) {
           if (pdf) imgs['pdf:' + x.id] = pdf;
         });
@@ -1919,7 +1985,9 @@ function logout() {
   S.token = null;
   S.me = null;
   S.prefetch = null;
-  S.cache = { img: {}, ev: {}, pdf: {} };
+  S.cache = { img: {}, ev: {}, pdf: {}, evurl: {} };
+  S.fileCache = {};
+  S.pending = {};
   call('logout', [token]).catch(function () {}).then(renderLogin);
 }
 
@@ -2052,14 +2120,19 @@ document.addEventListener('submit', function (e) {
   if (action === 'link') {
     return call('setElementLink', [S.token, Number(form.dataset.element), val('url')]).then(function () {
       toast('تم حفظ رابط المجلد.');
+      S.file.elements[Number(form.dataset.element) - 1].link = val('url');
       return refreshElement(Number(form.dataset.element));
     }).catch(handleErr);
   }
 
   if (action === 'edit-ev') {
     var evNo = elementOf(form.dataset.id);
-    return call('updateEvidence', [S.token, form.dataset.id, val('title'), raw('description').trim()]).then(function () {
+    var evTitle = val('title'), evDesc = raw('description').trim();
+    return call('updateEvidence', [S.token, form.dataset.id, evTitle, evDesc]).then(function () {
       toast('تم حفظ الشاهد.');
+      S.file.elements.forEach(function (el) {
+        el.evidence.forEach(function (x) { if (x.id === form.dataset.id) { x.title = evTitle; x.description = evDesc.slice(0, 300); } });
+      });
       return refreshElement(evNo);
     }).catch(handleErr);
   }

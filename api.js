@@ -198,12 +198,14 @@ API.uploadEvidence = function (_t, element, title, fileName, mime, b64, desc) {
     return sb.from('evidence').insert({
       user_id: me, element: element, title: title, description: desc || '',
       file_path: path, file_name: fileName, mime: mime || 'application/octet-stream', size: blob.size
-    });
+    }).select('id, element, title, description, file_name, mime, size, uploaded_at').single();
   }).then(function (r) {
     if (r.error) {
       return sb.storage.from('evidence').remove([path]).then(function () { sbFail(r.error, 'تعذّر حفظ الشاهد.'); });
     }
-    return true;
+    // السجل الجديد يُعاد للواجهة لتحديث العرض دون إعادة جلب الملف كاملًا.
+    var x = r.data;
+    return { id: x.id, title: x.title, description: x.description, fileName: x.file_name, mime: x.mime, size: x.size, uploadedAt: x.uploaded_at };
   });
 };
 
@@ -232,6 +234,17 @@ API.getEvidenceFile = function (_t, id) {
     return sbBlobToB64(sbData(r, 'تعذّر تنزيل الملف.'));
   }).then(function (b64) {
     return { base64: b64, mime: meta.mime, fileName: meta.file_name };
+  });
+};
+
+/** رابط مؤقت (ساعة) لعرض صورة شاهد دون تنزيلها وتحويلها إلى base64. */
+API.getEvidenceUrl = function (_t, id) {
+  return sb.from('evidence').select('file_path, mime').eq('id', id).maybeSingle().then(function (r) {
+    var meta = sbData(r);
+    if (!meta) throw new Error('الشاهد غير موجود أو لا تملك صلاحية عرضه.');
+    return sb.storage.from('evidence').createSignedUrl(meta.file_path, 3600).then(function (s) {
+      return { url: sbData(s, 'تعذّر فتح الملف.').signedUrl, mime: meta.mime };
+    });
   });
 };
 
