@@ -1023,11 +1023,20 @@ function pdfPages(id, base64) {
   }).catch(function () { return null; });
 }
 
+function setPreviewProgress(n, total) {
+  var el = document.getElementById('prev-progress');
+  if (!el) return;
+  el.textContent = total ? 'جارٍ تجهيز ملفات PDF: ' + d(Math.min(n + 1, total)) + ' من ' + d(total) : 'جارٍ تجهيز المعاينة…';
+}
+
 function loadPreview() {
   var arch = S.archiveId;
   var fileAndProfile = arch
     ? call('getArchiveFile', [S.token, arch]).then(function (x) { S.archiveInfo = x.archive; return [x.file, x.profile]; })
-    : Promise.all([call('getFile', [S.token, S.targetId]), call('getProfile', [S.token, S.targetId])]);
+    : Promise.all([
+      S.fileCache[S.targetId] ? Promise.resolve(S.fileCache[S.targetId]) : call('getFile', [S.token, S.targetId]),
+      call('getProfile', [S.token, S.targetId])
+    ]);
   return fileAndProfile.then(function (fp) {
     return Promise.all([
     fp[0],
@@ -1047,19 +1056,27 @@ function loadPreview() {
         if (/^image\//.test(x.mime) || x.mime === 'application/pdf') evs.push(x);
       });
     });
-    var jobs = evs.map(function (x) {
-      // الصور تُعرض بروابط مؤقتة مباشرة، وملفات PDF تُنزَّل لتحويلها إلى صور صفحات.
-      if (/^image\//.test(x.mime)) {
-        return cached('evurl', x.id, 'getEvidenceUrl', [S.token, x.id]).then(function (u) {
-          if (u) imgs['ev:' + x.id] = u.url;
-        });
-      }
-      return cached('ev', x.id, 'getEvidenceFile', [S.token, x.id]).then(function (f) {
-        return pdfPages(x.id, f.base64).then(function (pdf) {
-          if (pdf) imgs['pdf:' + x.id] = pdf;
-        });
+    // الصور تُعرض بروابط مؤقتة مباشرة (بالتوازي). ملفات PDF تُحوَّل صفحاتها واحدًا تلو الآخر، لئلا تُثقل المتصفح دفعة واحدة.
+    main().innerHTML = '<div class="notice" id="prev-progress" aria-live="polite">جارٍ تجهيز المعاينة…</div>';
+    var imgList = evs.filter(function (x) { return /^image\//.test(x.mime); });
+    var pdfList = evs.filter(function (x) { return !/^image\//.test(x.mime); });
+    var imgJobs = imgList.map(function (x) {
+      return cached('evurl', x.id, 'getEvidenceUrl', [S.token, x.id]).then(function (u) {
+        if (u) imgs['ev:' + x.id] = u.url;
       });
     });
+    setPreviewProgress(0, pdfList.length);
+    var pdfJobs = pdfList.reduce(function (p, x, i) {
+      return p.then(function () {
+        setPreviewProgress(i, pdfList.length);
+        return cached('ev', x.id, 'getEvidenceFile', [S.token, x.id]).then(function (f) {
+          return pdfPages(x.id, f.base64).then(function (pdf) {
+            if (pdf) imgs['pdf:' + x.id] = pdf;
+          });
+        });
+      });
+    }, Promise.resolve());
+    var jobs = imgJobs.concat([pdfJobs]);
     return Promise.all([loadQrFor(r[0].elements, imgs), Promise.all(jobs)]).then(function () {
       main().innerHTML =
         '<div class="page-head no-print"><h2>' + (arch ? 'ملف سابق: ' + esc(S.archiveInfo.ownerType) : 'معاينة الملف للطباعة') + '</h2>' +
