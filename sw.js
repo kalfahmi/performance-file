@@ -1,6 +1,6 @@
 // خدمة التخزين المؤقت لواجهة التطبيق. طلبات الخادم تمر دائمًا عبر الشبكة.
-var CACHE = 'ada-shell-v35';
-var SHELL = ['./', 'index.html', 'styles.css?v=35', 'lists.js?v=35', 'ideas.js?v=35', 'api.js?v=35', 'restore.js?v=35', 'app.js?v=35', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'assets/header.png', 'assets/footer.png', 'assets/moe-logo.png'];
+var CACHE = 'ada-shell-v36';
+var SHELL = ['./', 'index.html', 'styles.css?v=36', 'lists.js?v=36', 'ideas.js?v=36', 'api.js?v=36', 'restore.js?v=36', 'app.js?v=36', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'assets/header.png', 'assets/footer.png', 'assets/moe-logo.png'];
 
 self.addEventListener('install', function (event) {
   event.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }));
