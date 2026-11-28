@@ -1023,6 +1023,50 @@ function pdfPages(id, base64) {
   }).catch(function () { return null; });
 }
 
+/* ---------- ذاكرة دائمة لصفحات PDF المحوّلة (IndexedDB) ---------- */
+var PDF_DB = 'ada-pdf-pages';
+function pdfDb() {
+  return new Promise(function (resolve, reject) {
+    var r = indexedDB.open(PDF_DB, 1);
+    r.onupgradeneeded = function () { r.result.createObjectStore('pages'); };
+    r.onsuccess = function () { resolve(r.result); };
+    r.onerror = function () { reject(r.error); };
+  });
+}
+function pdfCacheGet(id) {
+  return pdfDb().then(function (db) {
+    return new Promise(function (resolve) {
+      var q = db.transaction('pages').objectStore('pages').get(id);
+      q.onsuccess = function () { db.close(); resolve(q.result || null); };
+      q.onerror = function () { db.close(); resolve(null); };
+    });
+  }).catch(function () { return null; });
+}
+function pdfCachePut(id, value) {
+  return pdfDb().then(function (db) {
+    return new Promise(function (resolve) {
+      var tx = db.transaction('pages', 'readwrite');
+      tx.objectStore('pages').put(value, id);
+      tx.oncomplete = function () { db.close(); resolve(); };
+      tx.onerror = function () { db.close(); resolve(); };
+    });
+  }).catch(function () {});
+}
+
+/** صفحات PDF لشاهد: من الذاكرة المؤقتة إن وُجدت، وإلا تُنزَّل وتُحوَّل ثم تُحفظ للزيارات القادمة. */
+function loadPdfPagesFor(x) {
+  if (S.cache.pdf[x.id]) return Promise.resolve(S.cache.pdf[x.id]);
+  return pdfCacheGet(x.id).then(function (hit) {
+    if (hit) { S.cache.pdf[x.id] = hit; return hit; }
+    return cached('ev', x.id, 'getEvidenceFile', [S.token, x.id]).then(function (f) {
+      return pdfPages(x.id, f.base64);
+    }).then(function (pdf) {
+      if (pdf) pdfCachePut(x.id, pdf);
+      return pdf;
+    });
+  });
+}
+
 function setPreviewProgress(n, total) {
   var el = document.getElementById('prev-progress');
   if (!el) return;
@@ -1066,26 +1110,30 @@ function loadPreview() {
       });
     });
     setPreviewProgress(0, pdfList.length);
-    var pdfJobs = pdfList.reduce(function (p, x, i) {
+    var pdfQueue = pdfList.reduce(function (p, x, i) {
       return p.then(function () {
         setPreviewProgress(i, pdfList.length);
-        return cached('ev', x.id, 'getEvidenceFile', [S.token, x.id]).then(function (f) {
-          return pdfPages(x.id, f.base64).then(function (pdf) {
-            if (pdf) imgs['pdf:' + x.id] = pdf;
-          });
+        return loadPdfPagesFor(x).then(function (pdf) {
+          if (pdf) imgs['pdf:' + x.id] = pdf;
+          delete imgs['pending:' + x.id];
         });
       });
     }, Promise.resolve());
-    var jobs = imgJobs.concat([pdfJobs]);
-    return Promise.all([loadQrFor(r[0].elements, imgs), Promise.all(jobs)]).then(function () {
+    var draw = function () {
       main().innerHTML =
         '<div class="page-head no-print"><h2>' + (arch ? 'ملف سابق: ' + esc(S.archiveInfo.ownerType) : 'معاينة الملف للطباعة') + '</h2>' +
         '<span class="head-btns">' + (arch ? '<button class="btn" type="button" data-act="tab" data-view="profile">رجوع إلى بيانات الملف</button>' : '') +
         '<button class="btn primary" type="button" data-act="print">طباعة / حفظ PDF</button></span></div>' +
         (arch ? '<div class="notice no-print">هذا ملف سابق حُفظ في ' + esc(fmtDate(S.archiveInfo.createdAt)) + ' عند تغيير الصفة، ويُعرض للقراءة والطباعة فقط.</div>' : '') +
-        '<div class="notice no-print">تُعرض الصفحة بالهوية البصرية للمدرسة، ومعها الشواهد. الصور تظهر كاملة، وصفحات ملفات PDF تظهر كصور (حتى ٢٠ صفحة لكل ملف). ملفات Word وExcel يُذكر اسمها فقط.</div>' +
+        (pdfList.some(function (x) { return !imgs['pdf:' + x.id]; }) ? '<div class="notice no-print" id="prev-progress">جارٍ تجهيز ملفات PDF…</div>' : '') + '<div class="notice no-print">تُعرض الصفحة بالهوية البصرية للمدرسة، ومعها الشواهد. الصور تظهر كاملة، وصفحات ملفات PDF تظهر كصور (حتى ٢٠ صفحة لكل ملف). ملفات Word وExcel يُذكر اسمها فقط.</div>' +
         docHTML(r[0], r[1], imgs);
       return paginateDoc(document.getElementById('print-area'));
+    };
+    // تظهر الصفحة فورا بالصور والبيانات، وتُكمَل صفحات PDF عند اكتمال تحويلها ثم تُعاد الطباعة مرة واحدة.
+    return Promise.all([loadQrFor(r[0].elements, imgs), Promise.all(imgJobs)]).then(function () {
+      pdfList.forEach(function (x) { if (!imgs['pdf:' + x.id]) imgs['pending:' + x.id] = true; });
+      draw();
+      return pdfQueue.then(function () { return draw(); });
     });
   }).catch(handleErr);
 }
@@ -1380,7 +1428,7 @@ function evidenceHTML(f, imgs) {
       var src = imgs['ev:' + x.id];
       var body = src
         ? '<img class="ev-img" src="' + src + '" alt="' + esc(x.title) + '">'
-        : '<div class="ev-file">مرفق: ' + esc(x.fileName) + ' (' + fmtSize(x.size) + ')</div>';
+        : imgs['pending:' + x.id] ? '<div class="ev-file">جارٍ تجهيز صفحات الملف…</div>' : '<div class="ev-file">مرفق: ' + esc(x.fileName) + ' (' + fmtSize(x.size) + ')</div>';
       cards.push({ pdf: false, html: '<div class="ev-card">' + head('') + desc + body + '</div>' });
     });
     // الصور والملفات الأخرى أولًا ثم صفحات PDF، حتى تجتمع الصور في الورقة الأولى للعنصر.
