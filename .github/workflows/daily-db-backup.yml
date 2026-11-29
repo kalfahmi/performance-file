@@ -13,6 +13,8 @@ jobs:
   backup:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - name: Dump Supabase database
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
