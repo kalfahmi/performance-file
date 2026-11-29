@@ -461,7 +461,7 @@ API.listUsers = function () {
     sb.from('submissions').select('user_id'),
     sb.from('access').select('principal_id, teacher_id'),
     sb.from('grades').select('teacher_id, grade'),
-    sb.from('profiles').select('user_id, owner_sig_path, stamp_path')
+    sb.from('profiles').select('user_id, owner_sig_path, stamp_path, job_no')
   ]).then(function (r) {
     var users = sbData(r[0]), sums = sbData(r[1]) || [], subs = sbData(r[2]) || [], acc = sbData(r[3]) || [];
     var grades = sbData(r[4]) || [], profs = sbData(r[5]) || [];
@@ -480,6 +480,7 @@ API.listUsers = function () {
         summary: sbSummary(counts, ratings, els), ownerType: mine.length ? mine[0].owner_type : "",
         teacherIds: acc.filter(function (a) { return a.principal_id === u.id; }).map(function (a) { return a.teacher_id; }),
         grade: (function () { var g = grades.filter(function (x) { return x.teacher_id === u.id; })[0]; return g ? Number(g.grade) : null; })(),
+        jobNo: (function () { var p = profs.filter(function (x) { return x.user_id === u.id; })[0]; return p && p.job_no ? p.job_no : ''; })(),
         hasSig: profs.some(function (p) { return p.user_id === u.id && p.owner_sig_path; }),
         hasStamp: profs.some(function (p) { return p.user_id === u.id && p.stamp_path; })
       };

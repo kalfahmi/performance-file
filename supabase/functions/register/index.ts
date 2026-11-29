@@ -9,7 +9,7 @@ import { adminClient, handleError, HttpError, json, password, readBody, str } fr
 import { normalizeName } from '../_shared/names.ts';
 
 const MAX_ACCOUNTS = 300;
-const OWNER_TYPES = ['معلم', 'وكيل مدرسة', 'موجه طلابي', 'مدير مدرسة'];
+const OWNER_TYPES = ['معلم', 'وكيل مدرسة', 'موجه طلابي', 'رائد نشاط', 'موجه صحي', 'محضر مختبر', 'مدير مدرسة'];
 
 Deno.serve(async (req) => {
   const body = await readBody(req);

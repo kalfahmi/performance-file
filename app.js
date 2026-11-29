@@ -13,7 +13,9 @@ var MIME = {
   xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 };
-var OWNER_TYPES = ['معلم', 'وكيل مدرسة', 'موجه طلابي', 'مدير مدرسة'];
+var OWNER_TYPES = ['معلم', 'وكيل مدرسة', 'موجه طلابي', 'رائد نشاط', 'موجه صحي', 'محضر مختبر', 'مدير مدرسة'];
+/* ترتيب الصفات في تقرير الدرجات للمدير: الوكلاء، الموجهون الطلابيون، رائد النشاط، ثم المعلمون (والموجه الصحي ومحضر المختبر قبلهم). */
+var GRADE_REPORT_ORDER = ['وكيل مدرسة', 'موجه طلابي', 'رائد نشاط', 'موجه صحي', 'محضر مختبر', 'معلم'];
 var TERMS = ['الفصل الدراسي الأول', 'الفصل الدراسي الثاني'];
 /* صور كل حساب في ملفه هو: المعلم توقيعه، والمدير توقيعه وختمه. يرفعها صاحبها أو مسؤول النظام.
    توقيع المدير وختمه يظهران في ملف المعلم لمسؤول النظام والمدير فقط، لا للمعلم. */
@@ -690,7 +692,7 @@ function renderProfile() {
     '<div class="page-head"><h2>' + esc(own ? 'بيانات الملف' : 'بيانات ملف ' + p.owner.name) + '</h2></div>' +
     (!own && S.me.role === 'admin' ? '<div class="notice">تعدّل بيانات ملف ' + esc(p.owner.name) + ' بصفتك مسؤول النظام.</div>' : '') +
     '<section class="card"><h3>المعلومات الأساسية</h3>' + form +
-    '<p class="muted" style="margin:6px 0 0">«صفة صاحب الملف» تحدد عناصر الأداء: المعلم ١١ عنصرًا، والموجه الطلابي ١٣، والوكيل والمدير ١٩، ويغيّرها مسؤول النظام فقط. تغييرها لا يحذف الشواهد، لكن شواهد العناصر غير الموجودة في الصفة الجديدة لا تظهر حتى تعود إليها. إذا كانت المدرسة مسجلة باسم مديرها، يُكتب اسم المدير تلقائيًا ولا يُعدَّل.</p></section>' +
+    '<p class="muted" style="margin:6px 0 0">«صفة صاحب الملف» تحدد عناصر الأداء: المعلم ١١ عنصرًا، ومحضر المختبر والموجه الطلابي ١٣، والموجه الصحي ١٤، ورائد النشاط ١٥، والوكيل والمدير ١٩، ويغيّرها مسؤول النظام فقط. تغييرها لا يحذف الشواهد، لكن شواهد العناصر غير الموجودة في الصفة الجديدة لا تظهر حتى تعود إليها. إذا كانت المدرسة مسجلة باسم مديرها، يُكتب اسم المدير تلقائيًا ولا يُعدَّل.</p></section>' +
     (isPrincipal
       ? '<section class="card"><h3>توقيع المدير وختم المدرسة</h3><div class="img-grid">' + imgs + '</div>' +
         '<p class="muted" style="margin:0">يظهران في معاينة ملفك وطباعته، وفي ملفات المعلمين المسندين إليك عند معاينتها من حسابك أو من حساب مسؤول النظام، ولا يظهران للمعلم. ومدرستك المحددة أعلاه: من يختارها من المعلمين يُكتب اسمك مديرًا له تلقائيًا.</p></section>'
@@ -1044,7 +1046,7 @@ function docHTML(f, p, imgs) {
 
 /* ---------- غلاف السجل ---------- */
 
-var COUNT_WORDS = { 11: 'أحد عشر عنصرًا', 13: 'ثلاثة عشر عنصرًا', 19: 'تسعة عشر عنصرًا' };
+var COUNT_WORDS = { 11: 'أحد عشر عنصرًا', 13: 'ثلاثة عشر عنصرًا', 14: 'أربعة عشر عنصرًا', 15: 'خمسة عشر عنصرًا', 19: 'تسعة عشر عنصرًا' };
 
 /** نقطة على دائرة: الزاوية بالدرجات من اليمين عكس عقارب الساعة. */
 function cvPt(cx, cy, r, deg) {
@@ -1753,12 +1755,75 @@ function renderTeachers() {
       (S.me.role === 'principal' && !u.submitted ? ' disabled title="يفتح بعد إرسال المعلم ملفه"' : '') + '>فتح الملف</button>' +
       '<button class="btn small" type="button" data-act="note" data-id="' + esc(u.id) + '" data-name="' + esc(u.name) + '">ملاحظة</button></div></td></tr>';
   }).join('');
-  main().innerHTML = '<section class="card"><h2>المعلمون</h2>' +
+  main().innerHTML = '<section class="card"><div class="page-head" style="margin:0"><h2>المعلمون</h2>' +
+    (list.length ? '<button class="btn" type="button" data-act="grades-report">طباعة درجات الأداء</button>' : '') + '</div>' +
     (list.length
       ? '<div class="table-wrap"><table><thead><tr><th>الاسم</th><th>اسم الدخول</th><th>الجاهزية</th><th>الشواهد</th><th>الحالة</th><th>الدرجة المستحقة (من ٥)</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
         '<p class="muted" style="margin:0">الدرجة تُحفظ تلقائيًا عند كتابتها، ولا يراها المعلم. «ملاحظة» ترسل رسالة تظهر للمعلم في تبويب «رسائل المدير».</p>'
       : '<div class="empty">' + (S.me.role === 'principal' ? 'لم يُسنَد إليك معلمون بعد. يحدد مسؤول النظام المعلمين الذين تتابعهم.' : 'لا توجد حسابات معلمين بعد. أضفها من تبويب الحسابات.') + '</div>') +
     '</section>';
+}
+
+
+/* ---------- تقرير درجات الأداء للطباعة: ورقة A4 طولية واحدة ---------- */
+
+var GRADE_GROUP_LABEL = {
+  'وكيل مدرسة': 'الوكلاء', 'موجه طلابي': 'الموجهون الطلابيون', 'رائد نشاط': 'رائد النشاط',
+  'موجه صحي': 'الموجه الصحي', 'محضر مختبر': 'محضر المختبر', 'معلم': 'المعلمون'
+};
+
+/** المستخدمون الفعّالون مرتبين حسب الصفة (GRADE_REPORT_ORDER) ثم الاسم. الصفة المجهولة تُعدّ معلمًا. */
+function gradeReportGroups(users) {
+  var groups = GRADE_REPORT_ORDER.map(function (t) { return { type: t, rows: [] }; });
+  users.filter(function (u) { return u.role === 'teacher' && u.active !== false; }).forEach(function (u) {
+    var g = groups.filter(function (x) { return x.type === u.ownerType; })[0] || groups[groups.length - 1];
+    g.rows.push(u);
+  });
+  groups.forEach(function (g) { g.rows.sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ar'); }); });
+  return groups.filter(function (g) { return g.rows.length; });
+}
+
+function gradesReportHTML(pr) {
+  var n = 0;
+  var rows = gradeReportGroups(S.users).map(function (g) {
+    return '<tr class="gr-group"><td colspan="6">' + esc(GRADE_GROUP_LABEL[g.type]) + '</td></tr>' + g.rows.map(function (u) {
+      n++;
+      return '<tr><td>' + d(n) + '</td><td class="gr-name">' + esc(u.name) + '</td><td dir="ltr">' + (u.jobNo ? d(esc(u.jobNo)) : '—') + '</td>' +
+        '<td>' + pct(u.summary.readiness) + '</td><td>' + d(u.summary.evidenceTotal) + '</td>' +
+        '<td>' + (u.grade === null || u.grade === undefined ? '' : d(u.grade)) + '</td></tr>';
+    }).join('');
+  }).join('');
+  var year = pr.year ? d(esc(pr.year)) + 'هـ' : '..........هـ';
+  return '<div class="page-head no-print"><h2>طباعة درجات الأداء</h2><span>' +
+    '<button class="btn" type="button" data-act="grades-back">رجوع</button> ' +
+    '<button class="btn primary" type="button" data-act="print">طباعة / حفظ PDF</button></span></div>' +
+    '<div class="notice no-print">تُطبع الورقة A4 طولية واحدة، وتصغّر الأسطر تلقائيًا إن زاد العدد. الدرجة من ٥.</div>' +
+    '<div class="doc-wrap"><div class="doc" id="print-area"><section class="a4 gr-sheet">' +
+    '<header class="doc-head" style="background-image:url(assets/header.png)"><div class="doc-head-text"><strong>' + esc(pr.eduOffice || EDU) + '</strong></div><div class="doc-head-tab">' + esc(pr.school || SCHOOL) + '</div></header>' +
+    '<h1 class="gr-title">تقييم الأداء الوظيفي للعام الدراسي ' + year + '</h1>' +
+    '<div class="gr-body"><table class="dt gr-table"><thead><tr><th>م</th><th>اسم المعلم</th><th>رقم الهوية</th><th>الجاهزية</th><th>الشواهد</th><th>الدرجة (من ٥)</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<footer class="doc-foot" style="background-image:url(assets/footer.png)"></footer></section></div></div>';
+}
+
+/** يصغّر خط الجدول وحشوه حتى يتسع في الورقة الواحدة. */
+function fitGradesSheet() {
+  var body = document.querySelector('.gr-body');
+  var table = document.querySelector('.gr-table');
+  if (!body || !table) return;
+  var fs = 14;
+  for (; fs >= 5; fs -= 0.5) {
+    table.style.fontSize = fs + 'px';
+    table.style.setProperty('--gr-pad', Math.max(1, fs * 0.42) + 'px');
+    if (table.offsetHeight <= body.clientHeight) break;
+  }
+}
+
+function openGradesReport() {
+  call('getProfile', [S.token, S.me.id]).catch(function () { return null; }).then(function (p) {
+    main().innerHTML = gradesReportHTML((p && p.profile) || {});
+    fitGradesSheet();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitGradesSheet);
+  });
 }
 
 /** حفظ الدرجة تلقائيًا بعد توقف الكتابة قليلًا. */
@@ -1866,6 +1931,7 @@ function renderAccounts() {
     '<label>كلمة المرور الأولية<input name="password" type="password" minlength="8" required></label>' +
     '<label>الصلاحية<select name="role">' +
       '<option value="teacher|معلم">معلم</option><option value="teacher|وكيل مدرسة">وكيل مدرسة</option><option value="teacher|موجه طلابي">موجه طلابي</option>' +
+      '<option value="teacher|رائد نشاط">رائد نشاط</option><option value="teacher|موجه صحي">موجه صحي</option><option value="teacher|محضر مختبر">محضر مختبر</option>' +
       '<option value="principal|مدير مدرسة">مدير مدرسة</option><option value="admin|">مسؤول النظام</option></select></label>' +
     '<button class="btn primary" type="submit">إنشاء الحساب</button></form>' +
     '<p class="muted">المعلم والوكيل والموجه الطلابي: كلٌّ يرى ملفه فقط، وعناصر أدائه حسب صفته. المدير: له ملف أدائه، ويتابع من تسندهم إليه أنت. مسؤول النظام يرى الجميع.</p></section>' +
@@ -1969,6 +2035,8 @@ document.addEventListener('click', function (e) {
   if (a === 'pick-img') return pickImage(t.dataset.slot, t.dataset.id);
   if (a === 'sign') return openSignature(t.dataset.slot, t.dataset.id);
   if (a === 'note') return openNote(t.dataset.id, t.dataset.name);
+  if (a === 'grades-report') return openGradesReport();
+  if (a === 'grades-back') return renderTeachers();
   if (a === 'restore-apply') return applyRestore();
   if (a === 'archive') return downloadMyArchive(t);
   if (a === 'type-archive') return applyTypeChange(true, t);

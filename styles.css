@@ -337,3 +337,12 @@ table.dt td:nth-child(2) { width: 100%; }
 /* جدول العناصر المضغوط في ورقة الملخص (١٩ عنصرًا). */
 table.dt.compact { font-size: 12px; }
 table.dt.compact th, table.dt.compact td { padding: 3.5px 8px; line-height: 1.45; }
+
+/* ---------- تقرير درجات الأداء (ورقة A4 طولية واحدة) ---------- */
+.gr-sheet .gr-title { font-size: 20px; color: var(--navy); text-align: center; margin: 4mm 0 3mm; flex: none; }
+.gr-body { flex: 1; min-height: 0; overflow: hidden; padding: 0 28px 4mm; }
+.gr-table { --gr-pad: 6px; }
+table.dt.gr-table th, table.dt.gr-table td { padding: var(--gr-pad) 6px; text-align: center; white-space: nowrap; line-height: 1.25; }
+table.dt.gr-table td.gr-name { text-align: right; width: 100%; }
+table.dt.gr-table tr.gr-group td { background: #E7EEF3; color: var(--navy); font-weight: 700; text-align: right; }
+@media print { table.dt.gr-table th, table.dt.gr-table tr.gr-group td { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
