@@ -1,0 +1,39 @@
+name: Daily DB backup
+
+on:
+  schedule:
+    # 15:00 بتوقيت السعودية (UTC+3) = 12:00 UTC
+    - cron: '0 12 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dump Supabase database
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -o pipefail
+          docker run --rm -e PGURL="$DB_URL" postgres:17 \
+            sh -c 'pg_dump --no-owner --no-acl "$PGURL"' | gzip > backup.sql.gz
+          test -s backup.sql.gz
+          ls -lh backup.sql.gz
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Drive client
+        run: pip install google-api-python-client google-auth
+
+      - name: Replace backup in Google Drive
+        env:
+          GDRIVE_SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
+          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
+        run: python scripts/backup_to_drive.py backup.sql.gz

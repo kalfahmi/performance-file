@@ -346,3 +346,13 @@ table.dt.gr-table th, table.dt.gr-table td { padding: var(--gr-pad) 6px; text-al
 table.dt.gr-table td.gr-name { text-align: right; width: 100%; }
 table.dt.gr-table tr.gr-group td { background: #E7EEF3; color: var(--navy); font-weight: 700; text-align: right; }
 @media print { table.dt.gr-table th, table.dt.gr-table tr.gr-group td { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+/* ---------- هياكل التحميل ---------- */
+.skel { background: linear-gradient(90deg, #E8EEF2 25%, #F4F7F9 50%, #E8EEF2 75%); background-size: 200% 100%; border-radius: 10px; animation: skel-shine 1.2s ease-in-out infinite; }
+.skel-title { height: 28px; width: 40%; margin: 6px 0 10px; }
+.skel-line { height: 14px; width: 70%; margin-bottom: 16px; }
+.skel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.skel-card { height: 84px; }
+@keyframes skel-shine { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
