@@ -1,9 +1,9 @@
-name: Daily DB backup
+name: Weekly DB backup
 
 on:
   schedule:
-    # 15:00 بتوقيت السعودية (UTC+3) = 12:00 UTC
-    - cron: '0 12 * * *'
+    # كل يوم سبت 15:00 بتوقيت السعودية (UTC+3) = 12:00 UTC (اليوم 6 = السبت)
+    - cron: '0 12 * * 6'
   workflow_dispatch:
 
 permissions:
@@ -32,7 +32,7 @@ jobs:
       - name: Install Drive client
         run: pip install google-api-python-client google-auth
 
-      - name: Replace backup in Google Drive
+      - name: Upload backup to Google Drive and delete older ones
         env:
           GDRIVE_SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
           GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}

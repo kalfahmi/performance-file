@@ -1,8 +1,11 @@
-"""Upload a backup file to a Google Drive folder, replacing the previous copy.
+"""Upload a dated backup to a Google Drive folder and delete the older ones.
 
-Keeps exactly one file: if a file with the same name already exists in the
-folder it is overwritten, otherwise it is created.
+Each run creates `performance-file-db-backup-YYYY-MM-DD.sql.gz`, then keeps only
+the newest KEEP backups in the folder (including the old single-file backup named
+`performance-file-db-backup.sql.gz`, which counts as the oldest) and deletes the rest.
+Only files in the given folder whose name starts with the prefix are touched.
 """
+import datetime
 import json
 import os
 import sys
@@ -11,7 +14,8 @@ from google.oauth2 import service_account
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
-BACKUP_NAME = 'performance-file-db-backup.sql.gz'
+PREFIX = 'performance-file-db-backup'
+KEEP = 4  # عدد النسخ الأسبوعية المحفوظة؛ الأقدم منها يُحذف
 
 
 def main() -> None:
@@ -23,28 +27,28 @@ def main() -> None:
     drive = build('drive', 'v3', credentials=creds, cache_discovery=False)
     folder_id = os.environ['GDRIVE_FOLDER_ID']
 
-    query = f"name = '{BACKUP_NAME}' and '{folder_id}' in parents and trashed = false"
-    found = drive.files().list(
-        q=query,
-        fields='files(id)',
+    name = f'{PREFIX}-{datetime.date.today().isoformat()}.sql.gz'
+    media = MediaFileUpload(local_path, mimetype='application/gzip', resumable=False)
+    drive.files().create(
+        body={'name': name, 'parents': [folder_id]},
+        media_body=media,
+        fields='id',
+        supportsAllDrives=True,
+    ).execute()
+    print(f'Uploaded {name}.')
+
+    files = drive.files().list(
+        q=f"name contains '{PREFIX}' and '{folder_id}' in parents and trashed = false",
+        orderBy='createdTime desc',
+        fields='files(id, name)',
+        pageSize=100,
         supportsAllDrives=True,
         includeItemsFromAllDrives=True,
     ).execute().get('files', [])
-
-    media = MediaFileUpload(local_path, mimetype='application/gzip', resumable=False)
-    if found:
-        drive.files().update(
-            fileId=found[0]['id'], media_body=media, supportsAllDrives=True
-        ).execute()
-        print('Replaced existing backup in Drive.')
-    else:
-        drive.files().create(
-            body={'name': BACKUP_NAME, 'parents': [folder_id]},
-            media_body=media,
-            fields='id',
-            supportsAllDrives=True,
-        ).execute()
-        print('Created backup in Drive.')
+    files = [f for f in files if f['name'].startswith(PREFIX)]
+    for old in files[KEEP:]:
+        drive.files().delete(fileId=old['id'], supportsAllDrives=True).execute()
+        print(f"Deleted older backup {old['name']}.")
 
 
 if __name__ == '__main__':
