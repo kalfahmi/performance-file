@@ -235,7 +235,7 @@ function renderRegister() {
   document.getElementById('app').innerHTML =
     '<section class="card auth">' +
     '<div class="brand"><h1>تسجيل جديد</h1><span class="muted">' + esc(SCHOOL) + '</span></div>' +
-    '<p class="muted">يُنشأ لك حساب بالصفة التي تختارها، وتدخل به مباشرة بعد التسجيل.</p>' +
+    '<p class="muted">يُرسل طلبك بالصفة التي تختارها إلى مسؤول النظام، وتدخل بعد أن يقبله.</p>' +
     '<form class="col" data-action="register">' +
     '<label>الاسم الكامل<input name="name" minlength="2" maxlength="120" autocomplete="name" required></label>' +
     '<label>الصفة<select name="ownerType" required><option value="">اختر…</option>' +
@@ -244,7 +244,7 @@ function renderRegister() {
     '<label>اسم الدخول<input name="username" dir="ltr" minlength="3" maxlength="60" pattern="\\S+" title="بلا مسافات" autocomplete="username" required></label>' +
     '<label>كلمة المرور<input name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></label>' +
     '<label>تأكيد كلمة المرور<input name="confirm" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></label>' +
-    '<button class="btn primary block" type="submit">إنشاء الحساب والدخول</button>' +
+    '<button class="btn primary block" type="submit">إرسال طلب التسجيل</button>' +
     '</form>' +
     '<p class="auth-switch">لديك حساب؟ <button class="link" type="button" data-act="show-login">تسجيل الدخول</button></p>' +
     '</section>';
@@ -279,9 +279,11 @@ function shell() {
     '<main id="main" class="pad"></main><div id="modal" class="modal" hidden></div>';
 }
 
+function pendingRequests() { return (S.users || []).filter(function (u) { return u.pending; }).length; }
+
 function navItems() {
   if (!S.inFile) {
-    if (S.me.role === 'admin') return [['teachers', 'المعلمون'], ['accounts', 'الحسابات'], ['backup', 'النسخ الاحتياطي']];
+    if (S.me.role === 'admin') return [['teachers', 'المعلمون'], ['accounts', 'الحسابات' + (pendingRequests() ? ' <span class="badge">' + d(pendingRequests()) + '</span>' : '')], ['backup', 'النسخ الاحتياطي']];
     // المدير: يتابع معلميه، وله ملف أدائه (عناصر «مدير مدرسة»).
     return [['teachers', 'المعلمون'], ['elements', 'عناصر الأداء'], ['profile', 'بيانات الملف'], ['preview', 'معاينة الملف']];
   }
@@ -1874,12 +1876,13 @@ function downloadMyArchive(btn) {
 function loadTeachers() {
   return call('listUsers', [S.token]).then(function (users) {
     S.users = users;
+    renderNav();
     renderTeachers();
   }).catch(handleErr);
 }
 
 function renderTeachers() {
-  var list = S.users.filter(function (u) { return u.role === 'teacher'; });
+  var list = S.users.filter(function (u) { return u.role === 'teacher' && !u.pending; });
   var rows = list.map(function (u) {
     var s = u.summary;
     return '<tr><td>' + esc(u.name) + (u.ownerType && u.ownerType !== 'معلم' ? ' <span class="pill pill-partial">' + esc(u.ownerType) + '</span>' : '') + '<br><span class="muted">' + (u.submitted ? 'أرسل ملفه إلى المدير' : 'لم يرسل ملفه بعد') + '</span></td><td dir="ltr">' + esc(u.username) + '</td>' +
@@ -2036,7 +2039,9 @@ function loadAccounts() {
 }
 
 function renderAccounts() {
-  var rows = S.users.map(function (u) {
+  var users = S.users.slice().sort(function (a, b) { return (b.pending ? 1 : 0) - (a.pending ? 1 : 0); });
+  var pendingCount = users.filter(function (u) { return u.pending; }).length;
+  var rows = users.map(function (u) {
     var self = u.id === S.me.id;
     var assign = u.role === 'principal'
       ? '<button class="btn small" type="button" data-act="assign" data-id="' + esc(u.id) + '">المعلمون المسندون (' + d(u.teacherIds.length) + ')</button>' : '';
@@ -2050,15 +2055,16 @@ function renderAccounts() {
     var roleText = u.role === 'teacher' && u.ownerType && u.ownerType !== 'معلم' ? u.ownerType : ROLE_LABEL[u.role];
     return '<tr><td>' + esc(u.name) + '</td><td dir="ltr">' + esc(u.username) + '</td><td>' + esc(roleText) + '</td>' +
       '<td>' + sigs + '</td>' +
-      '<td>' + (u.active ? 'فعّال' : 'موقوف') + '</td><td><div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<td>' + (u.pending ? '<strong>بانتظار الموافقة</strong>' : (u.active ? 'فعّال' : 'موقوف')) + '</td><td><div style="display:flex;gap:8px;flex-wrap:wrap">' +
       '<button class="btn small" type="button" data-act="reset" data-id="' + esc(u.id) + '" data-name="' + esc(u.name) + '">تعيين كلمة مرور</button>' +
       assign +
-      (self ? '' : '<button class="btn small" type="button" data-act="toggle" data-id="' + esc(u.id) + '" data-active="' + (u.active ? '1' : '0') + '">' + (u.active ? 'إيقاف' : 'تفعيل') + '</button>') +
+      (self ? '' : '<button class="btn small" type="button" data-act="toggle" data-id="' + esc(u.id) + '" data-active="' + (u.active ? '1' : '0') + '">' + (u.active ? 'إيقاف' : (u.pending ? 'قبول' : 'تفعيل')) + '</button>') +
       (u.role !== 'admin' ? '<button class="btn small" type="button" data-act="open" data-id="' + esc(u.id) + '">فتح الملف</button>' : '') +
       (self ? '' : '<button class="btn small danger" type="button" data-act="del-user" data-id="' + esc(u.id) + '" data-name="' + esc(u.name) + '">حذف</button>') +
       '</div></td></tr>';
   }).join('');
   main().innerHTML =
+    (pendingCount ? '<div class="notice">' + d(pendingCount) + ' طلب تسجيل بانتظار موافقتك. «قبول» يفعّل الحساب، و«حذف» يرفض الطلب.</div>' : '') +
     '<section class="card"><h2>إضافة حساب</h2>' +
     '<form class="row" data-action="account">' +
     '<label>الاسم الكامل<input name="name" required></label>' +
@@ -2286,16 +2292,13 @@ document.addEventListener('submit', function (e) {
     if (raw('password') !== raw('confirm')) return toast('كلمتا المرور غير متطابقتين.', 'err');
     var regBtn = form.querySelector('button[type="submit"]');
     regBtn.disabled = true;
-    regBtn.textContent = 'جارٍ إنشاء الحساب…';
-    return call('register', [val('name'), val('username'), raw('password'), val('ownerType')]).then(function (r) {
-      S.token = r.token;
-      S.me = r.user;
-      S.prefetch = r.file;
-      toast('تم إنشاء حسابك. أهلًا بك.');
-      enter();
+    regBtn.textContent = 'جارٍ إرسال الطلب…';
+    return call('register', [val('name'), val('username'), raw('password'), val('ownerType')]).then(function () {
+      renderLogin();
+      toast('تم استلام طلبك. يفعّل مسؤول النظام حسابك، ثم تدخل باسم الدخول وكلمة المرور.');
     }).catch(function (err) {
       regBtn.disabled = false;
-      regBtn.textContent = 'إنشاء الحساب والدخول';
+      regBtn.textContent = 'إرسال طلب التسجيل';
       handleErr(err);
     });
   }

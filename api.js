@@ -129,8 +129,9 @@ API.setupAdmin = function (name, username, password) {
 
 /** التسجيل الذاتي: ينشئ حساب معلم ثم يسجّل دخوله. */
 API.register = function (name, username, password, ownerType) {
+  // الحساب يُنشأ معطّلًا حتى يقبله مسؤول النظام، فلا دخول بعد التسجيل.
   return sbFunction('register', { name: name, username: username, password: password, ownerType: ownerType }).then(function () {
-    return API.login(username, password);
+    return { pending: true };
   });
 };
 
@@ -140,7 +141,7 @@ API.login = function (username, password) {
   }).then(function (r) {
     if (r.error) {
       if (/Failed to fetch|network/i.test(r.error.message || '')) throw new Error('تعذّر الاتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة.');
-      throw new Error('اسم الدخول أو كلمة المرور غير صحيحة، أو الحساب موقوف.');
+      throw new Error('اسم الدخول أو كلمة المرور غير صحيحة، أو الحساب موقوف أو بانتظار موافقة مسؤول النظام.');
     }
     return API.resume();
   });
@@ -469,7 +470,7 @@ API.submitToPrincipal = function () {
 
 API.listUsers = function () {
   return Promise.all([
-    sb.from('users').select('id, username, name, role, active').order('name'),
+    sb.from('users').select('id, username, name, role, active, pending').order('name'),
     sb.rpc('file_summaries'),
     sb.from('submissions').select('user_id'),
     sb.from('access').select('principal_id, teacher_id'),
@@ -488,7 +489,7 @@ API.listUsers = function () {
         ratings[i] = row ? row.rating : 0;
       });
       return {
-        id: u.id, username: u.username, name: u.name, role: u.role, active: u.active,
+        id: u.id, username: u.username, name: u.name, role: u.role, active: u.active, pending: !!u.pending,
         submitted: subs.some(function (s) { return s.user_id === u.id; }),
         summary: sbSummary(counts, ratings, els), ownerType: mine.length ? mine[0].owner_type : "",
         teacherIds: acc.filter(function (a) { return a.principal_id === u.id; }).map(function (a) { return a.teacher_id; }),
@@ -518,7 +519,11 @@ API.resetPassword = function (_t, id, password) {
 };
 
 API.setActive = function (_t, id, active) {
-  return sbFunction('admin-users', { action: 'set_active', id: id, active: active });
+  return sbFunction('admin-users', { action: 'set_active', id: id, active: active }).then(function (r) {
+    // قبول طلب تسجيل: يزول وسم الانتظار (مسؤول النظام وحده يعدّل users).
+    if (!active) return r;
+    return sb.from('users').update({ pending: false }).eq('id', id).then(function () { return r; });
+  });
 };
 
 /** يتحقق من كلمة المرور الحالية بتسجيل دخول جديد، ثم يغيّرها. */
