@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
     if (name.split(/\s+/).filter(Boolean).length < 2) throw new HttpError(400, 'اكتب اسمك الكامل (الاسم الأول واسم العائلة على الأقل).');
     const key = normalizeName(name);
     if (users!.some((u: { name: string }) => normalizeName(u.name) === key)) {
-      throw new HttpError(409, 'يوجد حساب بهذا الاسم. إن كان حسابك فادخل به، وإن نسيت بياناته فراجع مسؤول النظام.');
+      throw new HttpError(409, 'تعذّر إرسال الطلب. إن كان لك حساب فادخل به، وإلا فراجع مسؤول النظام لإنشائه.');
     }
 
     // بلا صفة (واجهة قديمة في ذاكرة المتصفح): معلم.

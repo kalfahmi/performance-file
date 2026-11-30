@@ -1,9 +1,9 @@
 """Upload a dated backup to a Google Drive folder and delete the older ones.
 
-Each run creates `performance-file-db-backup-YYYY-MM-DD.sql.gz`, then keeps only
-the newest KEEP backups in the folder (including the old single-file backup named
-`performance-file-db-backup.sql.gz`, which counts as the oldest) and deletes the rest.
-Only files in the given folder whose name starts with the prefix are touched.
+Usage: python backup_to_drive.py <local_file> <name_prefix>
+Creates `<name_prefix>-YYYY-MM-DD<ext>` (ext = the local file's extensions, e.g. .sql.gz or .zip.gpg), then keeps
+only the newest KEEP files whose name starts with the prefix in the folder and deletes the rest (the old single-file
+backup `performance-file-db-backup.sql.gz` counts as the oldest). Files with other prefixes are never touched.
 """
 import datetime
 import json
@@ -14,12 +14,13 @@ from google.oauth2 import service_account
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
-PREFIX = 'performance-file-db-backup'
-KEEP = 4  # عدد النسخ الأسبوعية المحفوظة؛ الأقدم منها يُحذف
+KEEP = 4  # عدد النسخ المحفوظة لكل نوع؛ الأقدم منها يُحذف
 
 
 def main() -> None:
-    local_path = sys.argv[1]
+    local_path, prefix = sys.argv[1], sys.argv[2]
+    base = os.path.basename(local_path)
+    ext = base[base.index('.'):] if '.' in base else ''
     creds = service_account.Credentials.from_service_account_info(
         json.loads(os.environ['GDRIVE_SA_JSON']),
         scopes=['https://www.googleapis.com/auth/drive'],
@@ -27,8 +28,8 @@ def main() -> None:
     drive = build('drive', 'v3', credentials=creds, cache_discovery=False)
     folder_id = os.environ['GDRIVE_FOLDER_ID']
 
-    name = f'{PREFIX}-{datetime.date.today().isoformat()}.sql.gz'
-    media = MediaFileUpload(local_path, mimetype='application/gzip', resumable=False)
+    name = f'{prefix}-{datetime.date.today().isoformat()}{ext}'
+    media = MediaFileUpload(local_path, mimetype='application/octet-stream', resumable=False)
     drive.files().create(
         body={'name': name, 'parents': [folder_id]},
         media_body=media,
@@ -38,14 +39,14 @@ def main() -> None:
     print(f'Uploaded {name}.')
 
     files = drive.files().list(
-        q=f"name contains '{PREFIX}' and '{folder_id}' in parents and trashed = false",
+        q=f"name contains '{prefix}' and '{folder_id}' in parents and trashed = false",
         orderBy='createdTime desc',
         fields='files(id, name)',
         pageSize=100,
         supportsAllDrives=True,
         includeItemsFromAllDrives=True,
     ).execute().get('files', [])
-    files = [f for f in files if f['name'].startswith(PREFIX)]
+    files = [f for f in files if f['name'].startswith(prefix)]
     for old in files[KEEP:]:
         drive.files().delete(fileId=old['id'], supportsAllDrives=True).execute()
         print(f"Deleted older backup {old['name']}.")

@@ -13,7 +13,8 @@ jobs:
   backup:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # الإجراءات مثبّتة ببصمة الإصدار (checkout v4.3.1، setup-python v5.6.0) لا بالوسم.
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
 
       - name: Dump Supabase database
         env:
@@ -25,15 +26,54 @@ jobs:
           test -s backup.sql.gz
           ls -lh backup.sql.gz
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
 
       - name: Install Drive client
         run: pip install google-api-python-client google-auth
 
-      - name: Upload backup to Google Drive and delete older ones
+      # ملفات التخزين (الشواهد والتوقيعات) ليست في نسخة القاعدة. تُنسخ إن وُجد السر SUPABASE_SERVICE_ROLE_KEY.
+      - name: Back up storage files
+        id: storage
+        env:
+          SUPABASE_URL: https://ejlcjmqsxqjztampixpq.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "SUPABASE_SERVICE_ROLE_KEY not set: skipping storage backup."
+            echo "done=false" >> "$GITHUB_OUTPUT"
+          else
+            python scripts/backup_storage.py storage-backup.zip
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # النسخة تحوي بيانات حساسة (تجزئات كلمات المرور وأرقام الهويات): تُشفَّر بـ AES-256 إن وُجد السر BACKUP_PASSPHRASE.
+      - name: Encrypt backups
+        id: enc
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "BACKUP_PASSPHRASE not set: uploading unencrypted."
+            echo "ext=" >> "$GITHUB_OUTPUT"
+          else
+            for f in backup.sql.gz storage-backup.zip; do
+              [ -f "$f" ] || continue
+              printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback \
+                --passphrase-fd 0 --symmetric --cipher-algo AES256 -o "$f.gpg" "$f"
+            done
+            echo "ext=.gpg" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload to Google Drive and delete older ones
         env:
           GDRIVE_SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
           GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
-        run: python scripts/backup_to_drive.py backup.sql.gz
+          EXT: ${{ steps.enc.outputs.ext }}
+          STORAGE_DONE: ${{ steps.storage.outputs.done }}
+        run: |
+          python scripts/backup_to_drive.py "backup.sql.gz$EXT" performance-file-db-backup
+          if [ "$STORAGE_DONE" = "true" ]; then
+            python scripts/backup_to_drive.py "storage-backup.zip$EXT" performance-file-storage-backup
+          fi

@@ -980,6 +980,7 @@ function cached(store, key, fn, args) {
 /* ---------- عرض صفحات PDF كصور (pdf.js) ---------- */
 
 var PDFJS_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+var PDFJS_SRI = 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e';
 var PDF_MAX_PAGES = 20;
 
 function loadPdfJs() {
@@ -987,6 +988,8 @@ function loadPdfJs() {
   return new Promise(function (resolve, reject) {
     var sc = document.createElement('script');
     sc.src = PDFJS_LIB;
+    sc.integrity = PDFJS_SRI;
+    sc.crossOrigin = 'anonymous';
     sc.onload = resolve;
     sc.onerror = reject;
     document.head.appendChild(sc);
@@ -1383,12 +1386,15 @@ function paginateDoc(root) {
 }
 
 var QR_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+var QR_SRI = 'sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1';
 
 function loadQr() {
   if (window.qrcode) return Promise.resolve();
   return new Promise(function (resolve, reject) {
     var s = document.createElement('script');
     s.src = QR_LIB;
+    s.integrity = QR_SRI;
+    s.crossOrigin = 'anonymous';
     s.onload = resolve;
     s.onerror = reject;
     document.head.appendChild(s);
@@ -1754,12 +1760,15 @@ function downloadBackup() {
 /* ---------- تنزيل ملفي كاملًا (ZIP) ---------- */
 
 var JSZIP_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+var JSZIP_SRI = 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG';
 
 function loadJsZip() {
   if (window.JSZip) return Promise.resolve();
   return new Promise(function (resolve, reject) {
     var sc = document.createElement('script');
     sc.src = JSZIP_LIB;
+    sc.integrity = JSZIP_SRI;
+    sc.crossOrigin = 'anonymous';
     sc.onload = resolve;
     sc.onerror = function () { reject(new Error('تعذّر تحميل أداة الضغط. تحقق من الإنترنت ثم أعد المحاولة.')); };
     document.head.appendChild(sc);
