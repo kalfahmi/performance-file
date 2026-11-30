@@ -589,11 +589,15 @@ function openEvidenceEdit(id) {
   S.onCancel = function () { openElement(no); };
 }
 
+var SAFE_VIEW_MIME = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+
 function viewEvidence(id) {
   return call('getEvidenceFile', [S.token, id]).then(function (r) {
     var bytes = Uint8Array.from(atob(r.base64), function (c) { return c.charCodeAt(0); });
-    var url = URL.createObjectURL(new Blob([bytes], { type: r.mime }));
-    if (!window.open(url, '_blank')) {
+    // أمان: نوع الملف يحدده من رفعه، فلا يُفتح في صفحة التطبيق إلا PDF والصور. غيرها (HTML وSVG ونحوهما) يُنزَّل كملف خام.
+    var safe = SAFE_VIEW_MIME.indexOf(r.mime) !== -1;
+    var url = URL.createObjectURL(new Blob([bytes], { type: safe ? r.mime : 'application/octet-stream' }));
+    if (!safe || !window.open(url, '_blank')) {
       var a = document.createElement('a');
       a.href = url;
       a.download = r.fileName;
@@ -991,7 +995,7 @@ function loadPdfJs() {
 
 function renderPdfPages(base64) {
   var bytes = Uint8Array.from(atob(base64), function (c) { return c.charCodeAt(0); });
-  return window.pdfjsLib.getDocument({ data: bytes, disableFontFace: true }).promise.then(function (pdf) {
+  return window.pdfjsLib.getDocument({ data: bytes, disableFontFace: true, isEvalSupported: false }).promise.then(function (pdf) {
     var last = Math.min(pdf.numPages, PDF_MAX_PAGES);
     var out = [];
     var next = function (i) {
