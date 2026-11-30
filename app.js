@@ -1172,13 +1172,13 @@ function docHTML(f, p, imgs) {
     '<div class="doc-flow">' + evidenceHTML(f, imgs) + '</div>' +
     '<section class="a4 a4-last">' +
     '<div class="a4-body">' + (pr.message ? '<h3 class="a4-title">رسالة صاحب الملف</h3><p class="doc-msg">' + esc(pr.message) + '</p>' : '') + '</div>' +
-    '<div class="doc-end"><section class="doc-sign' + (isPrincipal ? ' two' : '') + '"><div><span class="muted">توقيع صاحب الملف</span>' + (imgs.ownerSig ? '<img src="' + imgs.ownerSig + '" alt="">' : '<div class="sig-empty"></div>') + '<strong>' + esc(pr.ownerName) + '</strong></div>' +
+    '<div class="doc-end"><section class="doc-sign' + (isPrincipal ? ' two' : '') + '"><div><span class="muted">توقيع صاحب الملف</span>' + (imgs.ownerSig ? '<img src="' + esc(imgs.ownerSig) + '" alt="">' : '<div class="sig-empty"></div>') + '<strong>' + esc(pr.ownerName) + '</strong></div>' +
     (isPrincipal
       // ملف المدير: توقيع مسؤوله المباشر، بلا ختم.
       ? '<div><span class="muted">توقيع ' + esc(pr.reviewerTitle || 'المسؤول المباشر') + '</span><div class="sig-empty"></div><strong>' + esc(pr.principalName) + '</strong></div></section>'
       // الختم في المنتصف بين التوقيعين، وفوقه كلمة «الختم».
-      : '<div class="doc-stamp-col"><span class="muted">الختم</span>' + (imgs.stamp ? '<img class="doc-stamp" src="' + imgs.stamp + '" alt="ختم المدرسة">' : '<div class="stamp-empty"></div>') + '</div>' +
-        '<div><span class="muted">توقيع مدير المدرسة</span>' + (imgs.principalSig ? '<img src="' + imgs.principalSig + '" alt="">' : '<div class="sig-empty"></div>') + '<strong>' + esc(pr.principalName) + '</strong></div></section>') +
+      : '<div class="doc-stamp-col"><span class="muted">الختم</span>' + (imgs.stamp ? '<img class="doc-stamp" src="' + esc(imgs.stamp) + '" alt="ختم المدرسة">' : '<div class="stamp-empty"></div>') + '</div>' +
+        '<div><span class="muted">توقيع مدير المدرسة</span>' + (imgs.principalSig ? '<img src="' + esc(imgs.principalSig) + '" alt="">' : '<div class="sig-empty"></div>') + '<strong>' + esc(pr.principalName) + '</strong></div></section>') +
     '<footer class="doc-foot" style="background-image:url(assets/footer.png)"></footer></div>' +
     '</section>' +
     '</div></div>';
@@ -1435,13 +1435,13 @@ function evidenceHTML(f, imgs) {
         pdf.pages.forEach(function (src, i) {
           var note = pdf.total > 1 ? 'صفحة ' + d(i + 1) + ' من ' + d(pdf.total) : '';
           cards.push({ pdf: true, html: '<div class="ev-card ev-pdf">' + head(note) + (i === 0 ? desc : '') +
-            '<img class="ev-img page' + (half ? ' half' : '') + '" src="' + src + '" alt="' + esc(x.title) + '"></div>' });
+            '<img class="ev-img page' + (half ? ' half' : '') + '" src="' + esc(src) + '" alt="' + esc(x.title) + '"></div>' });
         });
         return;
       }
       var src = imgs['ev:' + x.id];
       var body = src
-        ? '<img class="ev-img" src="' + src + '" alt="' + esc(x.title) + '">'
+        ? '<img class="ev-img" src="' + esc(src) + '" alt="' + esc(x.title) + '">'
         : imgs['pending:' + x.id] ? '<div class="ev-file">جارٍ تجهيز صفحات الملف…</div>' : '<div class="ev-file">مرفق: ' + esc(x.fileName) + ' (' + fmtSize(x.size) + ')</div>';
       cards.push({ pdf: false, html: '<div class="ev-card">' + head('') + desc + body + '</div>' });
     });
@@ -1461,7 +1461,7 @@ function evidenceHTML(f, imgs) {
     flush();
     if (cards.length === 1 && !cards[0].pdf) rows = ['<div class="ev-row">' + cards[0].html + '</div>'];
     var qr = imgs['qr:' + el.no]
-      ? '<div class="doc-qr"><img src="' + imgs['qr:' + el.no] + '" alt=""><span>امسح لعرض كل الشواهد</span></div>'
+      ? '<div class="doc-qr"><img src="' + esc(imgs['qr:' + el.no]) + '" alt=""><span>امسح لعرض كل الشواهد</span></div>'
       : '';
     var head = '<div class="doc-el-head"><span class="doc-el-no">' + d(el.no) + '</span>' +
       '<h4>' + esc(el.name) + '</h4><span class="muted">الوزن ' + d(el.weight) + '٪</span></div>';
@@ -1740,12 +1740,18 @@ function applyRestore() {
   });
 }
 
+/** يمنع تنفيذ الخلية كصيغة في الجداول: الخلية التي تبدأ بـ = + - @ أو تبويب أو CR تُسبق بفاصلة عليا. */
+function csvSafe(c) {
+  var s = String(c);
+  return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+}
+
 function downloadRestorePasswords() {
   var rep = S.restoreReport;
   if (!rep || !rep.passwords.length) return;
   var lines = [['الاسم', 'اسم الدخول', 'الصلاحية', 'كلمة المرور المؤقتة']].concat(rep.passwords.map(function (p) {
     return [p.name, p.username, ROLE_LABEL[p.role] || p.role, p.password];
-  })).map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); });
+  })).map(function (r) { return r.map(function (c) { return '"' + csvSafe(c).replace(/"/g, '""') + '"'; }).join(','); });
   downloadBlob(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }), 'restored-passwords.csv');
 }
 

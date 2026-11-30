@@ -368,8 +368,10 @@ API.getProfileImage = function (_t, targetId, slot) {
     var p = sbData(r);
     var path = p && p[s.column];
     if (!path) return null;
-    var ext = path.split('.').pop();
-    mime = ext === 'jpg' ? 'image/jpeg' : 'image/' + ext;
+    // نوع الصورة من قائمة بيضاء، لا من امتداد المفتاح الذي يتحكم فيه صاحب الملف.
+    var ext = String(path.split('.').pop()).toLowerCase();
+    mime = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' }[ext];
+    if (!mime) return null;
     return sb.storage.from('images').download(path).then(function (d) {
       if (d.error) return null;
       return sbBlobToB64(d.data).then(function (b64) { return { mime: mime, base64: b64 }; });

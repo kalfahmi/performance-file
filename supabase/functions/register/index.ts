@@ -13,6 +13,7 @@ const MAX_ACCOUNTS = 300;
 const MAX_PENDING = 30;
 // مدة «غير محدودة» لإيقاف الحساب في Auth (نحو ١٠٠ سنة)، كما في admin-users.
 const BAN_FOREVER = '876000h';
+const DUP_MESSAGE = 'تعذّر إرسال الطلب. إن كان لك حساب فادخل به، وإلا فغيّر الاسم أو اسم الدخول، أو راجع مسؤول النظام.';
 const OWNER_TYPES = ['معلم', 'وكيل مدرسة', 'موجه طلابي', 'رائد نشاط', 'موجه صحي', 'محضر مختبر', 'مدير مدرسة'];
 
 Deno.serve(async (req) => {
@@ -34,25 +35,31 @@ Deno.serve(async (req) => {
     if (name.split(/\s+/).filter(Boolean).length < 2) throw new HttpError(400, 'اكتب اسمك الكامل (الاسم الأول واسم العائلة على الأقل).');
     const key = normalizeName(name);
     if (users!.some((u: { name: string }) => normalizeName(u.name) === key)) {
-      throw new HttpError(409, 'تعذّر إرسال الطلب. إن كان لك حساب فادخل به، وإلا فراجع مسؤول النظام لإنشائه.');
+      throw new HttpError(409, DUP_MESSAGE);
     }
 
     // بلا صفة (واجهة قديمة في ذاكرة المتصفح): معلم.
     const ownerType = body.ownerType === undefined || body.ownerType === '' ? 'معلم' : String(body.ownerType);
     if (!OWNER_TYPES.includes(ownerType)) throw new HttpError(400, 'اختر الصفة.');
 
-    const created = await createAccount(db, {
-      name,
-      username: str(body.username, 'اسم المستخدم', 3, 60),
-      password: password(body.password),
-      role: ownerType === 'مدير مدرسة' ? 'principal' : 'teacher',
-    });
+    let created: { id: string };
+    try {
+      created = await createAccount(db, {
+        name,
+        username: str(body.username, 'اسم المستخدم', 3, 60),
+        password: password(body.password),
+        role: ownerType === 'مدير مدرسة' ? 'principal' : 'teacher',
+        pending: true, // معطّل وموقوف من لحظة الإنشاء حتى يقبله مسؤول النظام
+      });
+    } catch (e) {
+      // اسم الدخول المكرر وغيره يعطيان الرسالة العامة نفسها، فلا يُعرف وجود حساب.
+      if (e instanceof HttpError && e.status === 409) throw new HttpError(409, DUP_MESSAGE);
+      throw e;
+    }
     const { error: e3 } = await db.from('profiles').update({ owner_type: ownerType }).eq('user_id', created.id);
-    // الحساب يبقى معطّلًا حتى يقبله مسؤول النظام: معطّل في users (فلا تعرضه القواعد) وموقوف في Auth (فلا يدخل).
-    const { error: e4 } = e3 ? { error: e3 } : await db.from('users').update({ active: false, pending: true }).eq('id', created.id);
-    const { error: e5 } = e4 ? { error: e4 } : await db.auth.admin.updateUserById(created.id, { ban_duration: BAN_FOREVER });
-    if (e3 || e4 || e5) {
-      await db.auth.admin.deleteUser(created.id);
+    if (e3) {
+      const { error: del } = await db.auth.admin.deleteUser(created.id);
+      if (del) await db.auth.admin.updateUserById(created.id, { ban_duration: BAN_FOREVER });
       throw new HttpError(500, 'تعذر حفظ بيانات الحساب');
     }
     return json({ pending: true });

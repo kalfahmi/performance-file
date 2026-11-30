@@ -48,15 +48,16 @@ jobs:
             echo "done=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # النسخة تحوي بيانات حساسة (تجزئات كلمات المرور وأرقام الهويات): تُشفَّر بـ AES-256 إن وُجد السر BACKUP_PASSPHRASE.
+      # النسخة تحوي بيانات حساسة (تجزئات كلمات المرور وأرقام الهويات): تُشفَّر بـ AES-256 بالسر BACKUP_PASSPHRASE، وهو إلزامي: يفشل التشغيل بدونه ولا يُرفع شيء.
       - name: Encrypt backups
         id: enc
         env:
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           if [ -z "$BACKUP_PASSPHRASE" ]; then
-            echo "BACKUP_PASSPHRASE not set: uploading unencrypted."
-            echo "ext=" >> "$GITHUB_OUTPUT"
+            # يفشل بدل رفع نسخة غير مشفّرة (فيها تجزئات كلمات المرور وأرقام الهويات).
+            echo "::error::BACKUP_PASSPHRASE is not set: refusing to upload an unencrypted backup. Add the secret."
+            exit 1
           else
             for f in backup.sql.gz storage-backup.zip; do
               [ -f "$f" ] || continue
