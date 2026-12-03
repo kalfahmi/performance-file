@@ -477,10 +477,11 @@ API.listUsers = function () {
     sb.from('submissions').select('user_id'),
     sb.from('access').select('principal_id, teacher_id'),
     sb.from('grades').select('teacher_id, grade'),
-    sb.from('profiles').select('user_id, owner_sig_path, stamp_path, job_no')
+    sb.from('profiles').select('user_id, owner_sig_path, stamp_path, job_no'),
+    sb.from('acknowledgements').select('teacher_id, grade, acknowledged_at')
   ]).then(function (r) {
     var users = sbData(r[0]), sums = sbData(r[1]) || [], subs = sbData(r[2]) || [], acc = sbData(r[3]) || [];
-    var grades = sbData(r[4]) || [], profs = sbData(r[5]) || [];
+    var grades = sbData(r[4]) || [], profs = sbData(r[5]) || [], acks = sbData(r[6]) || [];
     return users.map(function (u) {
       var counts = [], ratings = [];
       var mine = sums.filter(function (x) { return x.user_id === u.id; });
@@ -496,6 +497,12 @@ API.listUsers = function () {
         summary: sbSummary(counts, ratings, els), ownerType: mine.length ? mine[0].owner_type : "",
         teacherIds: acc.filter(function (a) { return a.principal_id === u.id; }).map(function (a) { return a.teacher_id; }),
         grade: (function () { var g = grades.filter(function (x) { return x.teacher_id === u.id; })[0]; return g ? Number(g.grade) : null; })(),
+        // اطلاع المعلم على درجته: يُعدّ ساريًا فقط إن طابقت الدرجة المطّلَع عليها الدرجة الحالية.
+        ack: (function () {
+          var a = acks.filter(function (x) { return x.teacher_id === u.id; })[0];
+          var g = grades.filter(function (x) { return x.teacher_id === u.id; })[0];
+          return a && g && Number(a.grade) === Number(g.grade) ? { at: a.acknowledged_at, grade: Number(a.grade) } : null;
+        })(),
         jobNo: (function () { var p = profs.filter(function (x) { return x.user_id === u.id; })[0]; return p && p.job_no ? p.job_no : ''; })(),
         hasSig: profs.some(function (p) { return p.user_id === u.id && p.owner_sig_path; }),
         hasStamp: profs.some(function (p) { return p.user_id === u.id && p.stamp_path; })
@@ -518,6 +525,21 @@ API.createAccount = function (_t, name, username, password, role) {
 
 API.resetPassword = function (_t, id, password) {
   return sbFunction('admin-users', { action: 'reset_password', id: id, password: password });
+};
+
+/** درجة المعلم الحالية وحالة اطلاعه عليها (له وحده): {grade, acknowledgedAt, ackedGrade} أو null إن لم تُسجَّل درجة. */
+API.myGradeStatus = function () {
+  return sb.rpc('my_grade_status').then(function (r) {
+    var rows = sbData(r, 'تعذّر قراءة درجتك.') || [];
+    var x = rows[0];
+    if (!x) return null;
+    return { grade: Number(x.grade), acknowledgedAt: x.acknowledged_at, ackedGrade: x.acked_grade === null ? null : Number(x.acked_grade) };
+  });
+};
+
+/** يسجّل اطلاع المعلم على درجته الحالية. */
+API.acknowledgeMyGrade = function () {
+  return sb.rpc('acknowledge_my_grade').then(function (r) { sbData(r, 'تعذّر تسجيل الاطلاع.'); return true; });
 };
 
 API.setActive = function (_t, id, active) {

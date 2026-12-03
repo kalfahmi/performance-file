@@ -263,11 +263,15 @@ function enter() {
 
 /** عدد رسائل المدير غير المقروءة، ويظهر بجوار تبويب «رسائل المدير». */
 function refreshUnread() {
+  call('myGradeStatus').then(function (g) { S.gradeStatus = g; renderNav(); }).catch(function () {});
   return call('unreadCount').then(function (n) {
     S.unread = n;
     renderNav();
   }).catch(function () {});
 }
+
+/** هل في درجة المعلم ما لم يطّلع عليه بعد (لا درجة مطّلَع عليها مطابقة للحالية)؟ */
+function gradeNeedsAck(g) { return !!g && (g.ackedGrade === null || g.ackedGrade !== g.grade); }
 
 function shell() {
   document.getElementById('app').innerHTML =
@@ -293,7 +297,7 @@ function navItems() {
   else if (S.me.role === 'principal') list.push(['teachers', 'المعلمون']);
   list.push(['elements', 'عناصر الأداء'], ['profile', 'بيانات الملف'], ['preview', 'معاينة الملف']);
   if (own && S.me.role === 'teacher') {
-    list.push(['messages', 'رسائل المدير' + (S.unread ? ' <span class="badge" aria-label="' + S.unread + ' غير مقروءة">' + d(S.unread) + '</span>' : '')]);
+    list.push(['messages', 'رسائل المدير' + (gradeNeedsAck(S.gradeStatus) ? ' <span class="badge" aria-label="درجة تنتظر اطلاعك">!</span>' : '') + (S.unread ? ' <span class="badge" aria-label="' + S.unread + ' غير مقروءة">' + d(S.unread) + '</span>' : '')]);
     list.push(['submit', 'إرسال الملف إلى المدير']);
   }
   if (own) list.push(['backup', 'النسخ الاحتياطي']);
@@ -1896,6 +1900,12 @@ function loadTeachers() {
   }).catch(handleErr);
 }
 
+/** خلية «توقيع المعلم بالعلم»: اطلاع رقمي مطابق للدرجة الحالية، وإلا فارغة (للتوقيع بالقلم في الطباعة). */
+function ackCellHTML(u, forPrint) {
+  if (u.ack) return '<span class="ack-yes">✓ اطّلع رقميًا</span><br><span class="muted">' + esc(fmtDate(u.ack.at)) + '</span>';
+  return forPrint ? '' : '<span class="muted">—</span>';
+}
+
 function renderTeachers() {
   var list = S.users.filter(function (u) { return u.role === 'teacher' && !u.pending; });
   var rows = list.map(function (u) {
@@ -1903,6 +1913,7 @@ function renderTeachers() {
     return '<tr><td>' + esc(u.name) + (u.ownerType && u.ownerType !== 'معلم' ? ' <span class="pill pill-partial">' + esc(u.ownerType) + '</span>' : '') + '<br><span class="muted">' + (u.submitted ? 'أرسل ملفه إلى المدير' : 'لم يرسل ملفه بعد') + '</span></td><td dir="ltr">' + esc(u.username) + '</td>' +
       '<td><div class="meter"><span style="width:' + s.readiness + '%"></span></div><span class="muted">' + pct(s.readiness) + '</span></td>' +
       '<td>' + d(s.evidenceTotal) + '</td><td>' + (u.active ? 'فعّال' : 'موقوف') + '</td>' +
+      '<td class="ack-cell">' + ackCellHTML(u, false) + '</td>' +
       '<td><div class="grade-cell"><input class="grade-input" type="number" inputmode="decimal" min="0" max="5" step="0.5" dir="ltr" data-id="' + esc(u.id) + '" value="' + (u.grade === null ? '' : u.grade) + '" aria-label="الدرجة المستحقة من ٥ للمعلم ' + esc(u.name) + '"><span class="grade-state muted" data-for="' + esc(u.id) + '"></span></div></td>' +
       '<td><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" type="button" data-act="open" data-id="' + esc(u.id) + '"' +
       (S.me.role === 'principal' && !u.submitted ? ' disabled title="يفتح بعد إرسال المعلم ملفه"' : '') + '>فتح الملف</button>' +
@@ -1911,7 +1922,7 @@ function renderTeachers() {
   main().innerHTML = '<section class="card"><div class="page-head" style="margin:0"><h2>المعلمون</h2>' +
     (list.length ? '<button class="btn" type="button" data-act="grades-report">طباعة درجات الأداء</button>' : '') + '</div>' +
     (list.length
-      ? '<div class="table-wrap"><table><thead><tr><th>الاسم</th><th>اسم الدخول</th><th>الجاهزية</th><th>الشواهد</th><th>الحالة</th><th>الدرجة المستحقة (من ٥)</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      ? '<div class="table-wrap"><table><thead><tr><th>الاسم</th><th>اسم الدخول</th><th>الجاهزية</th><th>الشواهد</th><th>الحالة</th><th>توقيع المعلم بالعلم</th><th>الدرجة المستحقة (من ٥)</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
         '<p class="muted" style="margin:0">الدرجة تُحفظ تلقائيًا عند كتابتها، ولا يراها المعلم. «ملاحظة» ترسل رسالة تظهر للمعلم في تبويب «رسائل المدير».</p>'
       : '<div class="empty">' + (S.me.role === 'principal' ? 'لم يُسنَد إليك معلمون بعد. يحدد مسؤول النظام المعلمين الذين تتابعهم.' : 'لا توجد حسابات معلمين بعد. أضفها من تبويب الحسابات.') + '</div>') +
     '</section>';
@@ -1939,11 +1950,12 @@ function gradeReportGroups(users) {
 function gradesReportHTML(pr) {
   var n = 0;
   var rows = gradeReportGroups(S.users).map(function (g) {
-    return '<tr class="gr-group"><td colspan="6">' + esc(GRADE_GROUP_LABEL[g.type]) + '</td></tr>' + g.rows.map(function (u) {
+    return '<tr class="gr-group"><td colspan="7">' + esc(GRADE_GROUP_LABEL[g.type]) + '</td></tr>' + g.rows.map(function (u) {
       n++;
       return '<tr><td>' + d(n) + '</td><td class="gr-name">' + esc(u.name) + '</td><td dir="ltr">' + (u.jobNo ? d(esc(u.jobNo)) : '—') + '</td>' +
         '<td>' + pct(u.summary.readiness) + '</td><td>' + d(u.summary.evidenceTotal) + '</td>' +
-        '<td>' + (u.grade === null || u.grade === undefined ? '' : d(u.grade)) + '</td></tr>';
+        '<td>' + (u.grade === null || u.grade === undefined ? '' : d(u.grade)) + '</td>' +
+        '<td class="gr-sign">' + ackCellHTML(u, true) + '</td></tr>';
     }).join('');
   }).join('');
   var year = pr.year ? d(esc(pr.year)) + 'هـ' : '..........هـ';
@@ -1954,7 +1966,7 @@ function gradesReportHTML(pr) {
     '<div class="doc-wrap"><div class="doc" id="print-area"><section class="a4 gr-sheet">' +
     '<header class="doc-head" style="background-image:url(assets/header.png)"><div class="doc-head-text"><strong>' + esc(pr.eduOffice || EDU) + '</strong></div><div class="doc-head-tab">' + esc(pr.school || SCHOOL) + '</div></header>' +
     '<h1 class="gr-title">تقييم الأداء الوظيفي للعام الدراسي ' + year + '</h1>' +
-    '<div class="gr-body"><table class="dt gr-table"><thead><tr><th>م</th><th>اسم المعلم</th><th>رقم الهوية</th><th>الجاهزية</th><th>الشواهد</th><th>الدرجة (من ٥)</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<div class="gr-body"><table class="dt gr-table"><thead><tr><th>م</th><th>اسم المعلم</th><th>رقم الهوية</th><th>الجاهزية</th><th>الشواهد</th><th>الدرجة (من ٥)</th><th>توقيع المعلم بالعلم</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
     '<footer class="doc-foot" style="background-image:url(assets/footer.png)"></footer></section></div></div>';
 }
 
@@ -1966,7 +1978,7 @@ function fitGradesSheet() {
   var fs = 14;
   for (; fs >= 5; fs -= 0.5) {
     table.style.fontSize = fs + 'px';
-    table.style.setProperty('--gr-pad', Math.max(1, fs * 0.42) + 'px');
+    table.style.setProperty('--gr-pad', Math.max(2, fs * 0.75) + 'px');
     if (table.offsetHeight <= body.clientHeight) break;
   }
 }
@@ -2030,10 +2042,24 @@ function openNote(teacherId, name) {
 
 /* ---------- رسائل المدير (عند المعلم) ---------- */
 
+function gradeAckCardHTML(g) {
+  if (!g) return '';
+  var done = !gradeNeedsAck(g);
+  return '<section class="card ack-card"><h3>درجتك من المدير</h3>' +
+    '<p style="margin:0 0 8px"><strong>' + d(g.grade) + '</strong> من ٥</p>' +
+    (done
+      ? '<p class="muted" style="margin:0">✓ سجّلتَ اطلاعك على درجتك بتاريخ ' + esc(fmtDate(g.acknowledgedAt)) + '.</p>'
+      : '<p class="muted" style="margin:0 0 10px">اطلعتَ على درجتك؟ اضغط الزر ليُسجَّل «توقيعك بالعلم» ويظهر للمدير.</p>' +
+        '<button class="btn primary" type="button" data-act="ack-grade">اطلعت على درجتي</button>') +
+    '</section>';
+}
+
 function loadMessages() {
-  return call('listMessages').then(function (list) {
+  return Promise.all([call('listMessages'), call('myGradeStatus').catch(function () { return null; })]).then(function (res) {
+    var list = res[0];
+    S.gradeStatus = res[1];
     var unread = list.filter(function (m) { return !m.read; }).length;
-    main().innerHTML = '<div class="page-head"><h2>رسائل المدير</h2></div>' +
+    main().innerHTML = gradeAckCardHTML(S.gradeStatus) + '<div class="page-head"><h2>رسائل المدير</h2></div>' +
       (list.length
         ? '<div class="msg-list">' + list.slice().reverse().map(function (m) {
             return '<article class="msg' + (m.read ? '' : ' unread') + '"><div class="msg-head"><strong>رسالة رقم ' + d(m.no) + (m.read ? '' : ' <span class="badge">جديدة</span>') + '</strong>' +
@@ -2193,6 +2219,13 @@ document.addEventListener('click', function (e) {
   if (a === 'pick-img') return pickImage(t.dataset.slot, t.dataset.id);
   if (a === 'sign') return openSignature(t.dataset.slot, t.dataset.id);
   if (a === 'note') return openNote(t.dataset.id, t.dataset.name);
+  if (a === 'ack-grade') {
+    t.disabled = true;
+    return call('acknowledgeMyGrade').then(function () {
+      toast('سُجّل اطلاعك على درجتك.');
+      return call('myGradeStatus');
+    }).then(function (g) { S.gradeStatus = g; renderNav(); return loadMessages(); }).catch(function (err) { t.disabled = false; handleErr(err); });
+  }
   if (a === 'grades-report') return openGradesReport();
   if (a === 'grades-back') return renderTeachers();
   if (a === 'restore-apply') return applyRestore();

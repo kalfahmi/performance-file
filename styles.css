@@ -356,3 +356,9 @@ table.dt.gr-table tr.gr-group td { background: #E7EEF3; color: var(--navy); font
 @keyframes skel-shine { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* توقيع المعلم بالعلم */
+table.dt.gr-table td.gr-sign, table.dt.gr-table th:last-child { width: 26%; }
+table.dt.gr-table td.gr-sign { border: 1px solid #9FB0BC; font-size: 0.85em; }
+.ack-yes { color: #1E7A4F; font-weight: 700; }
+.ack-card h3 { margin: 0 0 6px; }
