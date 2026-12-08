@@ -1911,7 +1911,7 @@ function renderTeachers() {
   var admin = S.me.role === 'admin';
   var rows = list.map(function (u) {
     var s = u.summary;
-    return '<tr><td>' + esc(u.name) + (u.ownerType && u.ownerType !== 'معلم' ? ' <span class="pill pill-partial">' + esc(u.ownerType) + '</span>' : '') + '<br><span class="muted">' + (u.submitted ? 'أرسل ملفه إلى المدير' : 'لم يرسل ملفه بعد') + '</span></td><td dir="ltr">' + esc(u.username) + '</td>' +
+    return '<tr><td>' + esc(u.name) + '<br><span class="muted">' + (u.submitted ? 'أرسل ملفه إلى المدير' : 'لم يرسل ملفه بعد') + '</span></td><td>' + esc(u.ownerType || 'معلم') + '</td><td dir="ltr">' + esc(u.username) + '</td>' +
       '<td><div class="meter"><span style="width:' + s.readiness + '%"></span></div><span class="muted">' + pct(s.readiness) + '</span></td>' +
       '<td>' + d(s.evidenceTotal) + '</td><td>' + (u.active ? 'فعّال' : 'موقوف') + '</td>' +
       (admin ? '<td>' + (u.missing.length ? '<span class="pill pill-partial">ناقصة</span><br><span class="muted">' + esc(u.missing.join('، ')) + '</span>' : '<span class="ack-yes">✓ مكتملة</span>') + '</td>' : '') +
@@ -1925,7 +1925,7 @@ function renderTeachers() {
   main().innerHTML = '<section class="card"><div class="page-head" style="margin:0"><h2>المعلمون</h2>' +
     (list.length ? '<button class="btn" type="button" data-act="grades-report">طباعة درجات الأداء</button>' : '') + '</div>' +
     (list.length
-      ? '<div class="table-wrap"><table><thead><tr><th>الاسم</th><th>اسم الدخول</th><th>الجاهزية</th><th>الشواهد</th><th>الحالة</th>' + (admin ? '<th>بيانات الملف</th>' : '') + '<th>توقيع المعلم بالعلم</th><th>الدرجة المستحقة (من ٥)</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      ? '<div class="table-wrap"><table><thead><tr><th>الاسم</th><th>الصفة</th><th>اسم الدخول</th><th>الجاهزية</th><th>الشواهد</th><th>الحالة</th>' + (admin ? '<th>بيانات الملف</th>' : '') + '<th>توقيع المعلم بالعلم</th><th>الدرجة المستحقة (من ٥)</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
         '<p class="muted" style="margin:0">الدرجة تُحفظ تلقائيًا عند كتابتها، ويمكنك تغييرها أو حذفها (زر «حذف»)، ولا يراها المعلم. «ملاحظة» ترسل رسالة تظهر للمعلم في تبويب «رسائل المدير».</p>'
       : '<div class="empty">' + (S.me.role === 'principal' ? 'لم يُسنَد إليك معلمون بعد. يحدد مسؤول النظام المعلمين الذين تتابعهم.' : 'لا توجد حسابات معلمين بعد. أضفها من تبويب الحسابات.') + '</div>') +
     '</section>';
@@ -2232,6 +2232,7 @@ document.addEventListener('click', function (e) {
   if (a === 'del-grade') {
     var gid = t.dataset.id;
     return askConfirm('حذف درجة «' + t.dataset.name + '»؟ يمكنك كتابة درجة جديدة بعد الحذف.', 'حذف الدرجة', function () {
+      closeModal();
       return call('setGrade', [S.token, gid, null]).then(function () {
         var u = S.users.filter(function (x) { return x.id === gid; })[0];
         if (u) { u.grade = null; u.ack = null; }
