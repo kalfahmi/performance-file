@@ -477,7 +477,7 @@ API.listUsers = function () {
     sb.from('submissions').select('user_id'),
     sb.from('access').select('principal_id, teacher_id'),
     sb.from('grades').select('teacher_id, grade'),
-    sb.from('profiles').select('user_id, owner_sig_path, stamp_path, job_no'),
+    sb.from('profiles').select('user_id, owner_sig_path, stamp_path, job_no, owner_name, term, subject, stage, school, edu_office, principal_name, year'),
     sb.from('acknowledgements').select('teacher_id, grade, acknowledged_at')
   ]).then(function (r) {
     var users = sbData(r[0]), sums = sbData(r[1]) || [], subs = sbData(r[2]) || [], acc = sbData(r[3]) || [];
@@ -504,6 +504,15 @@ API.listUsers = function () {
           return a && g && Number(a.grade) === Number(g.grade) ? { at: a.acknowledged_at, grade: Number(a.grade) } : null;
         })(),
         jobNo: (function () { var p = profs.filter(function (x) { return x.user_id === u.id; })[0]; return p && p.job_no ? p.job_no : ''; })(),
+        // بيانات الملف الناقصة (الرقم الوظيفي اختياري فلا يُحسب): قائمة تسميات، فارغة إن اكتمل.
+        missing: (function () {
+          var p = profs.filter(function (x) { return x.user_id === u.id; })[0] || {};
+          var need = [['term', 'الفصل'], ['owner_name', 'الاسم'], ['subject', 'المادة'], ['stage', 'المرحلة'],
+            ['school', 'المدرسة'], ['edu_office', 'إدارة التعليم'], ['principal_name', 'اسم المدير'], ['year', 'العام']];
+          var out = need.filter(function (f) { return !String(p[f[0]] || '').trim(); }).map(function (f) { return f[1]; });
+          if (!p.owner_sig_path) out.push('التوقيع');
+          return out;
+        })(),
         hasSig: profs.some(function (p) { return p.user_id === u.id && p.owner_sig_path; }),
         hasStamp: profs.some(function (p) { return p.user_id === u.id && p.stamp_path; })
       };
