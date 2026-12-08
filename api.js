@@ -520,7 +520,12 @@ API.listUsers = function () {
   });
 };
 
-API.setPrincipalTeachers = function (_t, principalId, ids) {
+/** مسؤول النظام وحده يعدّل users (سياسة users_admin_update). */
+API.setRole = function (_t, id, role) {
+  return sb.from('users').update({ role: role }).eq('id', id).then(function (r) { sbData(r, 'تعذّر تغيير الصلاحية.'); return true; });
+};
+
+API.setPrincipalTeachers =function (_t, principalId, ids) {
   return sb.from('access').delete().eq('principal_id', principalId).then(function (r) {
     sbData(r, 'تعذّر حفظ الإسناد.');
     if (!ids.length) return { error: null };

@@ -2088,7 +2088,9 @@ function renderAccounts() {
   var rows = users.map(function (u) {
     var self = u.id === S.me.id;
     var assign = u.role === 'principal'
-      ? '<button class="btn small" type="button" data-act="assign" data-id="' + esc(u.id) + '">المعلمون المسندون (' + d(u.teacherIds.length) + ')</button>' : '';
+      ? '<button class="btn small" type="button" data-act="assign" data-id="' + esc(u.id) + '">المعلمون المسندون (' + d(u.teacherIds.length) + ')</button>'
+      : (u.role === 'teacher' && u.ownerType === 'وكيل مدرسة'
+        ? '<button class="btn small" type="button" data-act="make-manager" data-id="' + esc(u.id) + '" data-name="' + esc(u.name) + '">المعلمون المسندون (٠)</button>' : '');
     var imgCell = function (slot, has, label) {
       return '<div class="sig-slot"><span class="muted">' + label + '</span>' +
         (has ? '<img class="sig-mini" data-thumb="' + slot + '" data-user="' + esc(u.id) + '" alt="' + label + ' ' + esc(u.name) + '">' : '<span class="sig-none">—</span>') +
@@ -2228,6 +2230,16 @@ document.addEventListener('click', function (e) {
       toast('سُجّل اطلاعك على درجتك.');
       return call('myGradeStatus');
     }).then(function (g) { S.gradeStatus = g; renderNav(); return loadMessages(); }).catch(function (err) { t.disabled = false; handleErr(err); });
+  }
+  if (a === 'make-manager') {
+    var wid = t.dataset.id;
+    return askConfirm('يُعامل «' + t.dataset.name + '» معاملة المدير: يتابع المعلمين الذين تسندهم إليه، ويضع الدرجات ويرسل الملاحظات. يبقى ملفه الخاص كما هو. يحتاج الوكيل إلى تسجيل الدخول من جديد. المتابعة؟', 'نعم، تفعيل', function () {
+      closeModal();
+      return call('setRole', [S.token, wid, 'principal']).then(function () {
+        toast('صار الوكيل يتابع المعلمين. أسنِد إليه معلميه الآن.');
+        return loadAccounts().then(function () { openAssign(wid); });
+      }).catch(handleErr);
+    });
   }
   if (a === 'del-grade') {
     var gid = t.dataset.id;
