@@ -16,6 +16,20 @@ const BAN_FOREVER = '876000h';
 const DUP_MESSAGE = 'تعذّر إرسال الطلب. إن كان لك حساب فادخل به، وإلا فغيّر الاسم أو اسم الدخول، أو راجع مسؤول النظام.';
 const OWNER_TYPES = ['معلم', 'وكيل مدرسة', 'موجه طلابي', 'رائد نشاط', 'موجه صحي', 'محضر مختبر', 'مدير مدرسة'];
 
+// إشعار فوري على جوال مسؤول النظام (ntfy). اسم القناة سرّ في NTFY_TOPIC. لا يُرسل الاسم، والفشل لا يمنع التسجيل.
+async function notifyAdmin(ownerType: string) {
+  const topic = Deno.env.get('NTFY_TOPIC');
+  if (!topic) return;
+  try {
+    await fetch('https://ntfy.sh/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ topic, title: 'طلب تسجيل جديد', message: `صفة الطالب: ${ownerType}. افتح «الحسابات» للموافقة.`, click: 'https://kalfahmi.github.io/performance-file/' }),
+      signal: AbortSignal.timeout(3000),
+    });
+  } catch { /* الإشعار اختياري */ }
+}
+
 Deno.serve(async (req) => {
   const body = await readBody(req);
   if (body instanceof Response) return body;
@@ -62,6 +76,7 @@ Deno.serve(async (req) => {
       if (del) await db.auth.admin.updateUserById(created.id, { ban_duration: BAN_FOREVER });
       throw new HttpError(500, 'تعذر حفظ بيانات الحساب');
     }
+    await notifyAdmin(ownerType);
     return json({ pending: true });
   } catch (e) {
     return handleError(e);
