@@ -205,7 +205,7 @@ function showLoginOrSetup() {
 
 function renderSetup() {
   document.getElementById('app').innerHTML =
-    '<section class="card auth">' +
+    '<section class="card auth">' + '<div class="auth-tools"><button class="btn small" type="button" data-theme-btn>🎨 المظهر</button></div>' +
     '<div class="brand"><h1>ملف الأداء الوظيفي</h1><span class="muted">' + esc(SCHOOL) + '</span></div>' +
     '<p class="muted">أول تشغيل للنظام: أنشئ حساب مسؤول النظام. يُنشأ هذا الحساب مرة واحدة فقط، ومنه تُضاف حسابات المعلمين والمديرين.</p>' +
     '<form class="col" data-action="setup">' +
@@ -219,7 +219,7 @@ function renderSetup() {
 
 function renderLogin() {
   document.getElementById('app').innerHTML =
-    '<section class="card auth">' +
+    '<section class="card auth">' + '<div class="auth-tools"><button class="btn small" type="button" data-theme-btn>🎨 المظهر</button></div>' +
     '<div class="brand"><h1>ملف الأداء الوظيفي</h1><span class="muted">' + esc(SCHOOL) + '</span></div>' +
     '<form class="col" data-action="login">' +
     '<label>اسم الدخول<input name="username" dir="ltr" autocomplete="username" required></label>' +
@@ -233,7 +233,7 @@ function renderLogin() {
 
 function renderRegister() {
   document.getElementById('app').innerHTML =
-    '<section class="card auth">' +
+    '<section class="card auth">' + '<div class="auth-tools"><button class="btn small" type="button" data-theme-btn>🎨 المظهر</button></div>' +
     '<div class="brand"><h1>تسجيل جديد</h1><span class="muted">' + esc(SCHOOL) + '</span></div>' +
     '<p class="muted">يُرسل طلبك بالصفة التي تختارها إلى مسؤول النظام، وتدخل بعد أن يقبله.</p>' +
     '<form class="col" data-action="register">' +
@@ -285,6 +285,7 @@ function shell() {
   document.getElementById('app').innerHTML =
     '<header class="topbar no-print"><div class="topbar-row"><div class="brand"><span class="logo" aria-hidden="true">أ</span><div><h1>ملف الأداء الوظيفي</h1><span class="brand-sub">' + esc(SCHOOL) + '</span></div></div>' +
     '<div class="who"><span>' + esc(S.me.name) + ' · ' + ROLE_LABEL[S.me.role] + '</span>' +
+    '<button class="btn ghost small" type="button" data-theme-btn>🎨 المظهر</button>' +
     '<button class="btn ghost small" type="button" data-act="pwd">تغيير كلمة المرور</button>' +
     '<button class="btn ghost small" type="button" data-act="logout">خروج</button></div></div>' +
     '<nav class="nav" id="nav" aria-label="التنقل"></nav></header>' +
