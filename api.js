@@ -520,9 +520,11 @@ API.listUsers = function () {
   });
 };
 
-/** مسؤول النظام وحده يعدّل users (سياسة users_admin_update). */
-API.setRole = function (_t, id, role) {
-  return sb.from('users').update({ role: role }).eq('id', id).then(function (r) { sbData(r, 'تعذّر تغيير الصلاحية.'); return true; });
+/** معرّفات من يتابعهم المستخدم الحالي (إسناداته): تعني أن الوكيل المعلّم له قائمة معلمين. */
+API.myFollowed = function () {
+  return sbMe().then(function (id) {
+    return sb.from('access').select('teacher_id').eq('principal_id', id);
+  }).then(function (r) { return sbData(r).map(function (x) { return x.teacher_id; }); });
 };
 
 API.setPrincipalTeachers =function (_t, principalId, ids) {

@@ -258,8 +258,16 @@ function enter() {
   S.targetId = S.me.id;
   S.unread = 0;
   go(S.me.role === 'teacher' ? 'elements' : 'teachers', S.me.id);
-  if (S.me.role === 'teacher') refreshUnread();
+  if (S.me.role === 'teacher') {
+    refreshUnread();
+    S.follows = [];
+    // الوكيل المسند إليه معلمون يرى تبويب «المعلمون» بجانب ملفه.
+    call('myFollowed').then(function (ids) { S.follows = ids; renderNav(); }).catch(function () {});
+  }
 }
+
+/** من يتابع معلمين: المدير، أو الوكيل المسند إليه معلمون. */
+function isFollower() { return S.me.role === 'principal' || (S.me.role === 'teacher' && !!(S.follows && S.follows.length)); }
 
 /** عدد رسائل المدير غير المقروءة، ويظهر بجوار تبويب «رسائل المدير». */
 function refreshUnread() {
@@ -294,7 +302,7 @@ function navItems() {
   var own = S.targetId === S.me.id;
   var list = [];
   if (!own) list.push(['teachers', 'رجوع إلى ' + (S.me.role === 'admin' ? 'القوائم' : 'المعلمين')]);
-  else if (S.me.role === 'principal') list.push(['teachers', 'المعلمون']);
+  else if (isFollower()) list.push(['teachers', 'المعلمون']);
   list.push(['elements', 'عناصر الأداء'], ['profile', 'بيانات الملف'], ['preview', 'معاينة الملف']);
   if (own && S.me.role === 'teacher') {
     list.push(['messages', 'رسائل المدير' + (gradeNeedsAck(S.gradeStatus) ? ' <span class="badge" aria-label="درجة تنتظر اطلاعك">!</span>' : '') + (S.unread ? ' <span class="badge" aria-label="' + S.unread + ' غير مقروءة">' + d(S.unread) + '</span>' : '')]);
@@ -1102,7 +1110,7 @@ function loadPreview() {
     fp[1],
     cached('img', S.targetId + ':ownerSig', 'getProfileImage', [S.token, S.targetId, 'ownerSig']),
     // توقيع المدير وختمه: لمسؤول النظام والمدير فقط، ولا يُطلبان أصلًا في حساب المعلم.
-    S.me.role === 'teacher' ? Promise.resolve({}) : call('getPrincipalImages', [S.token, S.targetId]).catch(function () { return {}; })
+    S.me.role === 'teacher' && S.targetId === S.me.id ? Promise.resolve({}) : call('getPrincipalImages', [S.token, S.targetId]).catch(function () { return {}; })
   ]);
   }).then(function (r) {
     // ملف المدير نفسه: مسؤوله المباشر خارج المدرسة، فلا ختم ولا توقيع مدير مدرسة.
@@ -1907,8 +1915,8 @@ function ackCellHTML(u, forPrint) {
 }
 
 function renderTeachers() {
-  var list = S.users.filter(function (u) { return u.role === 'teacher' && !u.pending; });
   var admin = S.me.role === 'admin';
+  var list = S.users.filter(function (u) { return u.role === 'teacher' && !u.pending && (admin || u.id !== S.me.id); });
   var rows = list.map(function (u) {
     var s = u.summary;
     return '<tr><td>' + esc(u.name) + '<br><span class="muted">' + (u.submitted ? 'أرسل ملفه إلى المدير' : 'لم يرسل ملفه بعد') + '</span></td><td>' + esc(u.ownerType || 'معلم') + '</td><td dir="ltr">' + esc(u.username) + '</td>' +
@@ -1919,7 +1927,7 @@ function renderTeachers() {
       '<td><div class="grade-cell"><input class="grade-input" type="number" inputmode="decimal" min="0" max="5" step="0.5" dir="ltr" data-id="' + esc(u.id) + '" value="' + (u.grade === null ? '' : u.grade) + '" aria-label="الدرجة المستحقة من ٥ للمعلم ' + esc(u.name) + '"><span class="grade-state muted" data-for="' + esc(u.id) + '"></span>' +
       (u.grade === null ? '' : '<button class="btn small danger" type="button" data-act="del-grade" data-id="' + esc(u.id) + '" data-name="' + esc(u.name) + '">حذف</button>') + '</div></td>' +
       '<td><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" type="button" data-act="open" data-id="' + esc(u.id) + '"' +
-      (S.me.role === 'principal' && !u.submitted ? ' disabled title="يفتح بعد إرسال المعلم ملفه"' : '') + '>فتح الملف</button>' +
+      (!admin && !u.submitted ? ' disabled title="يفتح بعد إرسال المعلم ملفه"' : '') + '>فتح الملف</button>' +
       '<button class="btn small" type="button" data-act="note" data-id="' + esc(u.id) + '" data-name="' + esc(u.name) + '">ملاحظة</button></div></td></tr>';
   }).join('');
   main().innerHTML = '<section class="card"><div class="page-head" style="margin:0"><h2>المعلمون</h2>' +
@@ -1927,7 +1935,7 @@ function renderTeachers() {
     (list.length
       ? '<div class="table-wrap"><table><thead><tr><th>الاسم</th><th>الصفة</th><th>اسم الدخول</th><th>الجاهزية</th><th>الشواهد</th><th>الحالة</th>' + (admin ? '<th>بيانات الملف</th>' : '') + '<th>توقيع المعلم بالعلم</th><th>الدرجة المستحقة (من ٥)</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
         '<p class="muted" style="margin:0">الدرجة تُحفظ تلقائيًا عند كتابتها، ويمكنك تغييرها أو حذفها (زر «حذف»)، ولا يراها المعلم. «ملاحظة» ترسل رسالة تظهر للمعلم في تبويب «رسائل المدير».</p>'
-      : '<div class="empty">' + (S.me.role === 'principal' ? 'لم يُسنَد إليك معلمون بعد. يحدد مسؤول النظام المعلمين الذين تتابعهم.' : 'لا توجد حسابات معلمين بعد. أضفها من تبويب الحسابات.') + '</div>') +
+      : '<div class="empty">' + (!admin ? 'لم يُسنَد إليك معلمون بعد. يحدد مسؤول النظام المعلمين الذين تتابعهم.' : 'لا توجد حسابات معلمين بعد. أضفها من تبويب الحسابات.') + '</div>') +
     '</section>';
 }
 
@@ -2087,10 +2095,8 @@ function renderAccounts() {
   var pendingCount = users.filter(function (u) { return u.pending; }).length;
   var rows = users.map(function (u) {
     var self = u.id === S.me.id;
-    var assign = u.role === 'principal'
-      ? '<button class="btn small" type="button" data-act="assign" data-id="' + esc(u.id) + '">المعلمون المسندون (' + d(u.teacherIds.length) + ')</button>'
-      : (u.role === 'teacher' && u.ownerType === 'وكيل مدرسة'
-        ? '<button class="btn small" type="button" data-act="make-manager" data-id="' + esc(u.id) + '" data-name="' + esc(u.name) + '">المعلمون المسندون (٠)</button>' : '');
+    var assign = u.role === 'principal' || (u.role === 'teacher' && u.ownerType === 'وكيل مدرسة')
+      ? '<button class="btn small" type="button" data-act="assign" data-id="' + esc(u.id) + '">المعلمون المسندون (' + d(u.teacherIds.length) + ')</button>' : '';
     var imgCell = function (slot, has, label) {
       return '<div class="sig-slot"><span class="muted">' + label + '</span>' +
         (has ? '<img class="sig-mini" data-thumb="' + slot + '" data-user="' + esc(u.id) + '" alt="' + label + ' ' + esc(u.name) + '">' : '<span class="sig-none">—</span>') +
@@ -2130,7 +2136,7 @@ function renderAccounts() {
 
 function openAssign(principalId) {
   var principal = S.users.filter(function (u) { return u.id === principalId; })[0];
-  var teachers = S.users.filter(function (u) { return u.role === 'teacher'; });
+  var teachers = S.users.filter(function (u) { return u.role === 'teacher' && u.id !== principalId; });
   var chosen = principal ? principal.teacherIds : [];
   var list = teachers.length
     ? teachers.map(function (t) {
@@ -2230,16 +2236,6 @@ document.addEventListener('click', function (e) {
       toast('سُجّل اطلاعك على درجتك.');
       return call('myGradeStatus');
     }).then(function (g) { S.gradeStatus = g; renderNav(); return loadMessages(); }).catch(function (err) { t.disabled = false; handleErr(err); });
-  }
-  if (a === 'make-manager') {
-    var wid = t.dataset.id;
-    return askConfirm('يُعامل «' + t.dataset.name + '» معاملة المدير: يتابع المعلمين الذين تسندهم إليه، ويضع الدرجات ويرسل الملاحظات. يبقى ملفه الخاص كما هو. يحتاج الوكيل إلى تسجيل الدخول من جديد. المتابعة؟', 'نعم، تفعيل', function () {
-      closeModal();
-      return call('setRole', [S.token, wid, 'principal']).then(function () {
-        toast('صار الوكيل يتابع المعلمين. أسنِد إليه معلميه الآن.');
-        return loadAccounts().then(function () { openAssign(wid); });
-      }).catch(handleErr);
-    });
   }
   if (a === 'del-grade') {
     var gid = t.dataset.id;
